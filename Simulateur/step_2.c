@@ -87,8 +87,9 @@ int16_t extract_operande(uint16_t data) {
     uint16_t brut = (data >> 7) & 0x1FF;
     uint16_t adressage = (data >> 5) & 0x3;
 
-    if (adressage == Direct) {
-        return (int16_t)(brut & 0x1FF); // On garde les 9 bits pour l'opérande direct
+    // En direct, indirect et indexé, l'opérande est une adresse (0..511), non signée.
+    if (adressage != Immediat) {
+        return (int16_t)brut; // On garde les 9 bits pour l'opérande direct
     }
     
     if (brut & 0x100) {
@@ -129,14 +130,23 @@ ErrorCode resolve_adressage(Instruction *instr, uint16_t *memoire, uint16_t *reg
             break;
 
         case Direct:
+            if (instr->operande < 0 || instr->operande > 511) {
+                return Error_Address;
+            }
             instr->operande = memoire[instr->operande];
             break;
 
         case Indirect:
+            if (instr->operande < 0 || instr->operande > 511) {
+                return Error_Address;
+            }
             instr->operande = memoire[memoire[instr->operande]];
             break;
 
         case Indexed:
+            if (instr->operande < 0 || instr->operande > 511) {
+                return Error_Address;
+            }
             instr->operande = memoire[instr->operande + *registreX];
             break;
     }
@@ -148,29 +158,24 @@ ErrorCode resolve_adressage(Instruction *instr, uint16_t *memoire, uint16_t *reg
 // Check si le mode est valide
 ErrorCode write_memory(Instruction * instr, uint16_t * memoire, uint16_t *registreA, uint16_t *registreX) {
 
-    ErrorCode code = decode_instruction(instr->operande, instr);
-    
-    if (code != Error_None) {
-        printf("Erreur lors du décodage de l'instruction : %d\n", code);
-        return Error_Addr_Mode;
-    }
+    int adresse; 
 
     if (instr->mode == Direct) {
-        memoire[instr->operande] = *registreA;
+        adresse = instr->operande;
 
     } else if (instr->mode == Indirect) {
         if (instr->operande < 0 || instr->operande > 511) {
             printf("Erreur : l'opérande indirecte est hors limites (0-511)\n");
             return Error_Addr_Mode;
         }
-        memoire[memoire[instr->operande]] = *registreA;
+        adresse = memoire[instr->operande];
 
     } else if (instr->mode == Indexed) {
         if (instr->operande < 0 || (instr->operande + *registreX) > 511) {
             printf("Erreur : l'opérande indexée est hors limites (0-511)\n");
             return Error_Addr_Mode;
         }
-        memoire[instr->operande + *registreX] = *registreX;
+        adresse = instr->operande + (int16_t)*registreX;
 
     } else {
         printf("Erreur mode d'adressage inconnu");
@@ -178,73 +183,108 @@ ErrorCode write_memory(Instruction * instr, uint16_t * memoire, uint16_t *regist
 
     }
 
-    return Error_None;
+    if (adresse < 0 || adresse > 511) {
+        printf("Erreur : adresse d'écriture hors limites (0-511) : %d\n", adresse);
+        return Error_Address;
+    }
 
+    memoire[adresse] = *registreA;
+
+    return Error_None;
 }
 
 // Management des différentes fonctions des opérandes
 ErrorCode execute_operande (Instruction *instr, uint16_t *registreA, uint16_t *registreX, uint16_t *memoire) {
+    ErrorCode code;
+    int32_t resultat; // assez grand pour contenir un résultat hors de [-32768, 32767]
+    
     switch (instr->opcode) {
         case LDA:
             // Chargement dans ACC (load)
-            resolve_adressage(instr, memoire, registreX);
+            code = resolve_adressage(instr, memoire, registreX);
+            if (code != Error_None) {
+                return code;
+            }            
             *registreA = instr->operande;
             break;
 
         case STA:
             // Stockage de ACC (store)
-            write_memory(instr, memoire, registreA, registreX);
-            break;
+            return write_memory(instr, memoire, registreA, registreX);
 
         case ADA:
             // Addition à ACC (add)
-            resolve_adressage(instr, memoire, registreX);
-            if (*registreA + instr->operande > 32767) {
+            code = resolve_adressage(instr, memoire, registreX);
+            if (code != Error_None) {
+                return code;
+            }
+
+            resultat = (int16_t)*registreA + instr->operande;
+            if (resultat > 32767 || resultat < -32768) {
                 printf("Erreur : dépassement de capacité lors de l'addition à ACC\n");
                 return Error_Overflow;
             }
-            *registreA += instr->operande;
+
+            *registreA = (uint16_t)resultat;
             break;
 
         case SBA:
             // Soustraction de ACC (subtract)
-            resolve_adressage(instr, memoire, registreX);
-            if ((*registreA - instr->operande) < -32768 ) {
+            code = resolve_adressage(instr, memoire, registreX);
+            if (code != Error_None) {
+                return code;
+            }
+
+            resultat = (int16_t)*registreA - instr->operande;
+            if (resultat > 32767 || resultat < -32768) {
                 printf("Erreur : dépassement de capacité lors de la soustraction à ACC\n");
                 return Error_Overflow;
             }
-            *registreA -= instr->operande;
+            *registreA = (uint16_t)resultat;
             break;
 
         case LDX:
             // Chargement dans XR
-            resolve_adressage(instr, memoire, registreX);
+            code = resolve_adressage(instr, memoire, registreX);
+            if (code != Error_None) {
+                return code;
+            }
+
             *registreX = instr->operande;
             break;
 
         case STX:
             // Stockage de XR
-            write_memory(instr, memoire, registreX, registreX);
-            break;
+            return write_memory(instr, memoire, registreX, registreX);
 
         case ADX:
             // Addition à XR
-            resolve_adressage(instr, memoire, registreX);
-            if (*registreX + instr->operande > 32767) {
+            code = resolve_adressage(instr, memoire, registreX);
+            if (code != Error_None) {
+                return code;
+            }
+
+            resultat = (int16_t)*registreX + instr->operande;
+            if (resultat > 32767 || resultat < -32768) {
                 printf("Erreur : dépassement de capacité lors de l'addition à XR\n");
                 return Error_Overflow;
             }
-            *registreX += instr->operande;
+            *registreX = (uint16_t)resultat;
             break;
 
         case SBX:
             // Soustraction à XR
-            resolve_adressage(instr, memoire, registreX);
-            if ((*registreX - instr->operande) < -32768) {
+            code = resolve_adressage(instr, memoire, registreX);
+            if (code != Error_None) {
+                return code;
+            }
+
+            resultat = (int16_t)*registreX - instr->operande;
+            if (resultat > 32767 || resultat < -32768) {
                 printf("Erreur : dépassement de capacité lors de la soustraction à XR\n");
                 return Error_Overflow;
             }
-            *registreX -= instr->operande;
+            *registreX = (uint16_t)resultat;
             break;
 
         default:
@@ -253,6 +293,11 @@ ErrorCode execute_operande (Instruction *instr, uint16_t *registreA, uint16_t *r
     }
 
     return Error_None;
+}
+
+void print_registre(uint16_t registreA, uint16_t registreX) {
+    printf("Registre A: %d\n", (int16_t)registreA);
+    printf("Registre X: %d\n", (int16_t)registreX);
 }
 
 int main() {
