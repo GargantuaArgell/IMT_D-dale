@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// Définition des types d'Opcode
 typedef enum {
     LDA = 0,
     STA = 1,
@@ -24,6 +25,7 @@ typedef enum {
     STP = 17
 } Opcode;   
 
+// Définition des modes d'adressage
 typedef enum {
     Immediat = 0,
     Direct = 1,
@@ -31,6 +33,7 @@ typedef enum {
     Indexed = 3
 } AdressageMode;
 
+// Définition des types d'erreurs en C
 typedef enum {
     Error_None = 0,
     Error_Code_Op = 1,
@@ -40,12 +43,14 @@ typedef enum {
 
 } ErrorCode;
 
+// Formalisation de l'instruction
 typedef struct {
     Opcode        opcode;
     AdressageMode mode;
     int16_t       operande;   /* signée, entre -256 et +255 */
 } Instruction;
 
+// Définition des modes d'adressage autorisés pour chaque opcode
 const bool modes_autorises[18][4] = {
     [LDA] = { true,  true, true, true },
     [STA] = { false, true, true, true },
@@ -67,27 +72,32 @@ const bool modes_autorises[18][4] = {
     [STP] = { true, false, false, false }
 };
 
+// Fonction pour extraire l'opcode de la data avec un masque de bits
 uint16_t extract_opcode(uint16_t data) {
     return (data >> 0) & 0x1F; // Extraire les 5 bits de poids faible pour l'opcode
 }
 
+// Fonction pour extraire le mode d'adressage de la data avec un masque de bits
 uint16_t extract_adressage(uint16_t data) {
     return (data >> 5) & 0x03; // Extraire les 2 bits suivants pour l'adressage
 }
 
+// Fonction pour extraire l'opérande de la data avec un masque de bits
 int16_t extract_operande(uint16_t data) {
     uint16_t brut = (data >> 7) & 0x1FF;
 
     if (brut & 0x100) {
-        return (int16_t)(brut - 512);
+        return (int16_t)(brut - 512); // On fait le complément à 2 si le bit de signe est là
     }
-    return (int16_t)brut;
+    return (int16_t)brut; // sinon on renvoit le typage forcé de l'opérande
 }
 
+// Fonction pour valider le mode d'adressage pour un opcode
 bool validation_mode(AdressageMode mode, Opcode opcode) {
     return modes_autorises[opcode][mode];
 }
 
+// Fonction pour décoder une instruction et vérifier sa validité
 ErrorCode decoder_instruction(uint16_t mot, Instruction *instr){
     
     instr->opcode = extract_opcode(mot);
@@ -108,6 +118,8 @@ ErrorCode decoder_instruction(uint16_t mot, Instruction *instr){
 int main() {
 
     uint16_t data = 10929;
+    Instruction instr;
+    ErrorCode result = decoder_instruction(data, &instr);
 
     return 0;
 
