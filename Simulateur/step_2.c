@@ -45,9 +45,9 @@ typedef enum {
 
 // Formalisation de l'instruction
 typedef struct {
-    Opcode        opcode;
+    Opcode opcode;
     AdressageMode mode;
-    int16_t       operande;   /* signée, entre -256 et +255 */
+    int16_t operande;
 } Instruction;
 
 // Définition des modes d'adressage autorisés pour chaque opcode
@@ -74,21 +74,27 @@ const bool modes_autorises[18][4] = {
 
 // Fonction pour extraire l'opcode de la data avec un masque de bits
 uint16_t extract_opcode(uint16_t data) {
-    return (data >> 0) & 0x1F; // Extraire les 5 bits de poids faible pour l'opcode
+    return data & 0x1F; // Extraire les 5 bits de poids faible pour l'opcode
 }
 
 // Fonction pour extraire le mode d'adressage de la data avec un masque de bits
 uint16_t extract_adressage(uint16_t data) {
-    return (data >> 5) & 0x03; // Extraire les 2 bits suivants pour l'adressage
+    return (data >> 5) & 0x3; // Extraire les 2 bits suivants pour l'adressage
 }
 
 // Fonction pour extraire l'opérande de la data avec un masque de bits
 int16_t extract_operande(uint16_t data) {
     uint16_t brut = (data >> 7) & 0x1FF;
+    uint16_t adressage = (data >> 5) & 0x3;
 
+    if (adressage == Direct) {
+        return (int16_t)(brut & 0x1FF); // On garde les 9 bits pour l'opérande direct
+    }
+    
     if (brut & 0x100) {
         return (int16_t)(brut - 512); // On fait le complément à 2 si le bit de signe est là
     }
+
     return (int16_t)brut; // sinon on renvoit le typage forcé de l'opérande
 }
 
@@ -98,7 +104,7 @@ bool validation_mode(AdressageMode mode, Opcode opcode) {
 }
 
 // Fonction pour décoder une instruction et vérifier sa validité
-ErrorCode decoder_instruction(uint16_t mot, Instruction *instr){
+ErrorCode decode_instruction(uint16_t mot, Instruction *instr){
     
     instr->opcode = extract_opcode(mot);
     instr->mode = extract_adressage(mot);
@@ -115,12 +121,148 @@ ErrorCode decoder_instruction(uint16_t mot, Instruction *instr){
     return Error_None;
 }
 
+// Permet de bien paramétrer l'opérande selon le mode d'adressage
+ErrorCode resolve_adressage(Instruction *instr, uint16_t *memoire, uint16_t *registreX) {
+    switch (instr->mode) {
+        case Immediat:
+            // L'opérande est déjà dans instr->operande
+            break;
+
+        case Direct:
+            instr->operande = memoire[instr->operande];
+            break;
+
+        case Indirect:
+            instr->operande = memoire[memoire[instr->operande]];
+            break;
+
+        case Indexed:
+            instr->operande = memoire[instr->operande + *registreX];
+            break;
+    }
+    return Error_None;
+
+}
+
+// Fonction qui va servir pour écrire dans la mémoire selon le mode d'adressage
+// Check si le mode est valide
+ErrorCode write_memory(Instruction * instr, uint16_t * memoire, uint16_t *registreA, uint16_t *registreX) {
+
+    ErrorCode code = decode_instruction(instr->operande, instr);
+    
+    if (code != Error_None) {
+        printf("Erreur lors du décodage de l'instruction : %d\n", code);
+        return Error_Addr_Mode;
+    }
+
+    if (instr->mode == Direct) {
+        memoire[instr->operande] = *registreA;
+
+    } else if (instr->mode == Indirect) {
+        if (instr->operande < 0 || instr->operande > 511) {
+            printf("Erreur : l'opérande indirecte est hors limites (0-511)\n");
+            return Error_Addr_Mode;
+        }
+        memoire[memoire[instr->operande]] = *registreA;
+
+    } else if (instr->mode == Indexed) {
+        if (instr->operande < 0 || (instr->operande + *registreX) > 511) {
+            printf("Erreur : l'opérande indexée est hors limites (0-511)\n");
+            return Error_Addr_Mode;
+        }
+        memoire[instr->operande + *registreX] = *registreX;
+
+    } else {
+        printf("Erreur mode d'adressage inconnu");
+        return Error_Addr_Mode;
+
+    }
+
+    return Error_None;
+
+}
+
+// Management des différentes fonctions des opérandes
+ErrorCode execute_operande (Instruction *instr, uint16_t *registreA, uint16_t *registreX, uint16_t *memoire) {
+    switch (instr->opcode) {
+        case LDA:
+            // Chargement dans ACC (load)
+            resolve_adressage(instr, memoire, registreX);
+            *registreA = instr->operande;
+            break;
+
+        case STA:
+            // Stockage de ACC (store)
+            write_memory(instr, memoire, registreA, registreX);
+            break;
+
+        case ADA:
+            // Addition à ACC (add)
+            resolve_adressage(instr, memoire, registreX);
+            if (*registreA + instr->operande > 32767) {
+                printf("Erreur : dépassement de capacité lors de l'addition à ACC\n");
+                return Error_Overflow;
+            }
+            *registreA += instr->operande;
+            break;
+
+        case SBA:
+            // Soustraction de ACC (subtract)
+            resolve_adressage(instr, memoire, registreX);
+            if ((*registreA - instr->operande) < -32768 ) {
+                printf("Erreur : dépassement de capacité lors de la soustraction à ACC\n");
+                return Error_Overflow;
+            }
+            *registreA -= instr->operande;
+            break;
+
+        case LDX:
+            // Chargement dans XR
+            resolve_adressage(instr, memoire, registreX);
+            *registreX = instr->operande;
+            break;
+
+        case STX:
+            // Stockage de XR
+            write_memory(instr, memoire, registreX, registreX);
+            break;
+
+        case ADX:
+            // Addition à XR
+            resolve_adressage(instr, memoire, registreX);
+            if (*registreX + instr->operande > 32767) {
+                printf("Erreur : dépassement de capacité lors de l'addition à XR\n");
+                return Error_Overflow;
+            }
+            *registreX += instr->operande;
+            break;
+
+        case SBX:
+            // Soustraction à XR
+            resolve_adressage(instr, memoire, registreX);
+            if ((*registreX - instr->operande) < -32768) {
+                printf("Erreur : dépassement de capacité lors de la soustraction à XR\n");
+                return Error_Overflow;
+            }
+            *registreX -= instr->operande;
+            break;
+
+        default:
+            printf("Opcode non implémenté : %d\n", instr->opcode);
+            return Error_Addr_Mode;
+    }
+
+    return Error_None;
+}
+
 int main() {
 
-    uint16_t data = 10929;
+    uint16_t data = 939;
     Instruction instr;
-    ErrorCode result = decoder_instruction(data, &instr);
+    ErrorCode result = decode_instruction(data, &instr);
+    
+    printf("%d", (int)result);
 
     return 0;
 
-}   
+}
