@@ -3,6 +3,39 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define taille_tableau_memoire 512
+
+FILE *ouvrir_fichier(const char *nom)
+{
+    FILE *f = fopen(nom, "r");
+    if (f == NULL) {
+        printf("Impossible d'ouvrir le fichier %s\n", nom);
+        return NULL;
+    }
+
+    return f;
+}
+
+FILE *fermer_fichier(FILE *f) {
+    if (f != NULL) {
+        if (fclose(f) != 0) {
+            perror("Erreur lors de la fermeture");
+        }
+    }
+    return NULL;
+}
+
+uint16_t *initialisation_machine(char *nom_fichier){
+    FILE *fichier = ouvrir_fichier(nom_fichier);
+
+    uint16_t *memoire = malloc(taille_tableau_memoire/16*sizeof(uint16_t));
+
+    fread(memoire, 2, taille_tableau_memoire/16, fichier);
+
+    return memoire;
+}
+
+
 // Définition des types d'Opcode
 typedef enum {
     LDA = 0,
@@ -121,6 +154,7 @@ int main() {
     Instruction instr;
     ErrorCode result = decoder_instruction(data, &instr);
 
-    return 0;
+    uint16_t *tab = initialisation_machine("programme_le.bin");
 
+    return 0;
 }   
