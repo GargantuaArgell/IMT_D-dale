@@ -343,6 +343,42 @@ ErrorCode execute_operande (Instruction *instr, Machine *machine) {
     return Error_None;
 }
 
+void affichage_machine(Machine *machine) {
+    printf("État de la machine :\n");
+    printf("A: %d\n", machine->A);
+    printf("X: %d\n", machine->X);
+    printf("PC: %d\n", machine->PC);
+    printf("Flag Zero: %s\n", machine->flag_zero ? "True" : "False");
+    printf("Flag Négatif: %s\n", machine->flag_negatif ? "True" : "False");
+    printf("En marche: %s\n", machine->en_marche ? "True" : "False");
+}
+
+void affichage_erreur(ErrorCode code) {
+    switch (code) {
+        case Error_None:
+            printf("Aucune erreur.\n");
+            break;
+        case Error_Code_Op:
+            printf("Erreur : Code d'opération invalide.\n");
+            break;
+        case Error_Addr_Mode:
+            printf("Erreur : Mode d'adressage invalide.\n");
+            break;
+        case Error_Address:
+            printf("Erreur : Adresse invalide.\n");
+            break;
+        case Error_Overflow:
+            printf("Erreur : Dépassement de capacité.\n");
+            break;
+        default:
+            printf("Erreur inconnue.\n");
+            break;
+    }
+
+
+
+}
+
 int main() {
 
     uint16_t data = 939;
