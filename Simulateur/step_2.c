@@ -333,7 +333,7 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
             if (code != Error_None) {
                 return code;
             }
-            if (!adresse_valide(instr->operande)) {
+            if (instr->operande >= 0 && instr->operande < 512) {
                 return Error_Address;
             }
             machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
@@ -346,7 +346,7 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
                 if (code != Error_None) {
                     return code;
                 }
-                if (!adresse_valide(instr->operande)) {
+                if (instr->operande >= 0 && instr->operande < 512) {
                     return Error_Address;
                 }
                 machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
@@ -360,7 +360,7 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
                 if (code != Error_None) {
                     return code;
                 }
-                if (!adresse_valide(instr->operande)) {
+                if (instr->operande >= 0 && instr->operande < 512) {
                     return Error_Address;
                 }
                 machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
@@ -374,7 +374,7 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
                 if (code != Error_None) {
                     return code;
                 }
-                if (!adresse_valide(instr->operande)) {
+                if (instr->operande >= 0 && instr->operande < 512) {
                     return Error_Address;
                 }
                 machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
@@ -388,10 +388,10 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
                 if (code != Error_None) {
                     return code;
                 }
-                if (!adresse_valide(instr->operande)) {
+                if (instr->operande >= 0 && instr->operande < 512) {
                     return Error_Address;
                 }
-                machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
+                machine->PC = (uint16_t)instr->operande;
             }
             break;
 
@@ -402,7 +402,7 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
             return Error_Not_Implemented;
 
         case STP:
-            // [ajouté] Arrêt : l'opérande (code de status) est chargée dans ACC (remarques du §A.6)
+            // l'opérande (code de status) est chargée dans ACC (remarques du §A.6)
             machine->A = instr->operande;
             machine->en_marche = false;
             break;
@@ -433,21 +433,21 @@ ErrorCode executer_etape(Machine *machine) {
     Instruction instr;
     ErrorCode code;
 
-    // 1. FETCH : IR <- mem[PC]
+    // IR <- mem[PC]
     if ((machine->PC >= 0 && machine->PC < 512) == false) {
         return Error_Address;
         
     }
     machine->IR = machine->memoire[machine->PC];
 
-    // 2. DECODE : réutilise le Step 1
+    // réutilise le Step 1
     code = decode_instruction(machine->IR, &instr);
     if (code != Error_None) return code;
 
-    // 3. PC <- PC + 1, AVANT l'exécution : un branchement pourra l'écraser
+    // PC <- PC + 1, AVANT l'exécution, un branchement pourra l'écraser
     machine->PC++;
 
-    // 4-5-6. Résolution de l'opérande, exécution, mise à jour des registres
+    // Résolution de l'opérande, exécution, mise à jour des registres
     return execute_operande(&instr, machine);
 }
 
