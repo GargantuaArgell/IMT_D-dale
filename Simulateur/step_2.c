@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// Taille de la mémoire de 0 à 511
+#define TAILLE_MEMOIRE 512
+
 // Définition des types d'Opcode
 typedef enum {
     LDA = 0,
@@ -39,7 +42,8 @@ typedef enum {
     Error_Code_Op = 1,
     Error_Addr_Mode = 2,
     Error_Address = 3,
-    Error_Overflow = 4
+    Error_Overflow = 4,
+    Error_Not_Implemented = 5
 
 } ErrorCode;
 
@@ -51,11 +55,12 @@ typedef struct {
 } Instruction;
 
 typedef struct {
-    uint16_t memoire[512];
+    uint16_t memoire[TAILLE_MEMOIRE];
+    uint16_t IR;
     int16_t  A, X;
     uint16_t PC;
-    bool     flag_zero, flag_negatif;
-    bool     en_marche;
+    bool flag_zero, flag_negatif;
+    bool en_marche;
 } Machine;
 
 // Définition des modes d'adressage autorisés pour chaque opcode
@@ -80,6 +85,12 @@ const bool modes_autorises[18][4] = {
     [STP] = { true, false, false, false }
 };
 
+// Mnémoniques pour faire un meilleur affichage affichage 
+const char *mnemoniques[18] = {
+    "LDA", "STA", "ADA", "SBA", "LDX", "STX", "ADX", "SBX", "CPA",
+    "CPX", "BRI", "BZT", "BZF", "BNT", "BNF", "INP", "OUT", "STP"
+};
+
 // Fonction pour extraire l'opcode de la data avec un masque de bits
 uint16_t extract_opcode(uint16_t data) {
     return data & 0x1F; // Extraire les 5 bits de poids faible pour l'opcode
@@ -95,15 +106,16 @@ int16_t extract_operande(uint16_t data) {
     uint16_t brut = (data >> 7) & 0x1FF;
     uint16_t adressage = (data >> 5) & 0x3;
 
-    if (adressage == Direct) {
-        return (int16_t)(brut & 0x1FF); // On garde les 9 bits pour l'opérande direct
+    // il est non signé donc seul le mode immédiat est en complément à deux
+    if (adressage != Immediat) {
+        return (int16_t)brut;
     }
-    
+
     if (brut & 0x100) {
         return (int16_t)(brut - 512); // On fait le complément à 2 si le bit de signe est là
     }
 
-    return (int16_t)brut; // sinon on renvoit le typage forcé de l'opérande
+    return (int16_t)brut; 
 }
 
 // Fonction pour valider le mode d'adressage pour un opcode
@@ -131,21 +143,38 @@ ErrorCode decode_instruction(uint16_t mot, Instruction *instr){
 
 // Permet de bien paramétrer l'opérande selon le mode d'adressage
 ErrorCode resolve_adressage(Instruction *instr, uint16_t *memoire, uint16_t *registreX) {
+    int32_t adresse;
+
     switch (instr->mode) {
         case Immediat:
             // L'opérande est déjà dans instr->operande
             break;
 
         case Direct:
-            instr->operande = memoire[instr->operande];
+            adresse = instr->operande;
+            if (adresse >= 0 && adresse < 512){
+                return Error_Address;
+            }
+            instr->operande = (int16_t)memoire[adresse];
             break;
 
         case Indirect:
-            instr->operande = memoire[memoire[instr->operande]];
+            if (instr->operande >= 0 && instr->operande < 512){
+                return Error_Address;
+            }
+            adresse = memoire[instr->operande];
+            if (adresse >= 0 && adresse < 512){
+                return Error_Address;
+            }
+            instr->operande = (int16_t)memoire[adresse];
             break;
 
         case Indexed:
-            instr->operande = memoire[instr->operande + *registreX];
+            adresse = (int32_t)instr->operande + registreX;
+            if (adresse >= 0 && adresse < 512){
+                return Error_Address;
+            }
+            instr->operande = (int16_t)memoire[adresse];
             break;
     }
     return Error_None;
@@ -154,199 +183,285 @@ ErrorCode resolve_adressage(Instruction *instr, uint16_t *memoire, uint16_t *reg
 
 // Fonction qui va servir pour écrire dans la mémoire selon le mode d'adressage
 // Check si le mode est valide
-ErrorCode write_memory(Instruction * instr, uint16_t * memoire, uint16_t *registreA, uint16_t *registreX) {
-
-    ErrorCode code = decode_instruction(instr->operande, instr);
-    
-    if (code != Error_None) {
-        printf("Erreur lors du décodage de l'instruction : %d\n", code);
-        return Error_Addr_Mode;
-    }
+// (registreA = registre dont la valeur est à écrire : ACC pour STA, XR pour STX)
+ErrorCode write_memory(Instruction *instr, uint16_t *memoire, int16_t registreA, int16_t registreX) {
+    int32_t adresse;
 
     if (instr->mode == Direct) {
-        memoire[instr->operande] = *registreA;
+        adresse = instr->operande;
 
     } else if (instr->mode == Indirect) {
-        if (instr->operande < 0 || instr->operande > 511) {
-            printf("Erreur : l'opérande indirecte est hors limites (0-511)\n");
-            return Error_Addr_Mode;
+        if (instr->operande >= 0 && instr->operande < 512){
+            return Error_Address;
         }
-        memoire[memoire[instr->operande]] = *registreA;
+        adresse = memoire[instr->operande];
 
     } else if (instr->mode == Indexed) {
-        if (instr->operande < 0 || (instr->operande + *registreX) > 511) {
-            printf("Erreur : l'opérande indexée est hors limites (0-511)\n");
-            return Error_Addr_Mode;
-        }
-        memoire[instr->operande + *registreX] = *registreX;
+        adresse = (int32_t)instr->operande + registreX;
 
     } else {
-        printf("Erreur mode d'adressage inconnu");
+        // Immédiat interdit pour STA / STX
         return Error_Addr_Mode;
 
     }
 
-    return Error_None;
+    if (adresse >= 0 && adresse < 512) {
+        return Error_Address;
+    }
+    memoire[adresse] = (uint16_t)registreA;
 
+    return Error_None;
+}
+
+// Permet de mettre à jour les indicateurs Z et N selon la valeur donnée
+void maj_indicateurs(Machine *machine, int16_t valeur) {
+    machine -> flag_negatif = (valeur < 0);
+    machine -> flag_zero = (valeur == 0);
 }
 
 // Management des différentes fonctions des opérandes
-ErrorCode execute_operande (Instruction *instr, Machine *machine) {
+ErrorCode execute_operande(Instruction *instr, Machine *machine) {
+    ErrorCode code;
+    int32_t resultat;   // calcul sur 32 bits pour détecter l'overflow sur 16 bits
+
     switch (instr->opcode) {
         case LDA:
             // Chargement dans ACC (load)
-            resolve_adressage(instr, machine->memoire, machine->X);
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) return code;
             machine->A = instr->operande;
+            maj_indicateurs(machine, machine->A);
             break;
 
         case STA:
             // Stockage de ACC (store)
-            write_memory(instr, machine->memoire, machine->A, machine->X);
-            break;
+            return write_memory(instr, machine->memoire, machine->A, machine->X);
 
         case ADA:
             // Addition à ACC (add)
-            resolve_adressage(instr, machine->memoire, machine->X);
-            if (machine->A + instr->operande > 32767) {
-                printf("Erreur : dépassement de capacité lors de l'addition à ACC\n");
-                return Error_Overflow;
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
             }
-            machine->A += instr->operande;
+            resultat = (int32_t)machine->A + instr->operande;
+            if (resultat > INT16_MAX || resultat < INT16_MIN){
+                return Error_Overflow;
+            } 
+            machine->A = (int16_t)resultat;
+            maj_indicateurs(machine, machine->A);
             break;
 
         case SBA:
             // Soustraction de ACC (subtract)
-            resolve_adressage(instr, machine->memoire, machine->X);
-            if ((machine->A - instr->operande) < -32768 ) {
-                printf("Erreur : dépassement de capacité lors de la soustraction à ACC\n");
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
+            }
+            resultat = (int32_t)machine->A - instr->operande;
+            if (resultat > INT16_MAX || resultat < INT16_MIN) {
                 return Error_Overflow;
             }
-            machine->A -= instr->operande;
+            machine->A = (int16_t)resultat;
+            maj_indicateurs(machine, machine->A);
             break;
 
         case LDX:
             // Chargement dans XR
-            resolve_adressage(instr, machine->memoire, machine->X);
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
+            }
             machine->X = instr->operande;
+            maj_indicateurs(machine, machine->X);
             break;
 
         case STX:
             // Stockage de XR
-            write_memory(instr, machine->memoire, machine->X, machine->X);
-            break;
+            return write_memory(instr, machine->memoire, machine->X, machine->X);
 
         case ADX:
             // Addition à XR
-            resolve_adressage(instr, machine->memoire, machine->X);
-            if (machine->X + instr->operande > 32767) {
-                printf("Erreur : dépassement de capacité lors de l'addition à XR\n");
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
+            }
+            resultat = (int32_t)machine->X + instr->operande;
+            if (resultat > INT16_MAX || resultat < INT16_MIN) {
                 return Error_Overflow;
             }
-            machine->X += instr->operande;
+            machine->X = (int16_t)resultat;
+            maj_indicateurs(machine, machine->X);
             break;
 
         case SBX:
             // Soustraction à XR
-            resolve_adressage(instr, machine->memoire, machine->X);
-            if ((machine->X - instr->operande) < -32768) {
-                printf("Erreur : dépassement de capacité lors de la soustraction à XR\n");
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
+            }
+            resultat = (int32_t)machine->X - instr->operande;
+            if (resultat > INT16_MAX || resultat < INT16_MIN) {
                 return Error_Overflow;
             }
-            machine->X -= instr->operande;
+            machine->X = (int16_t)resultat;
+            maj_indicateurs(machine, machine->X);
             break;
 
         case CPA:
-            //Comparaison ACC avec opérande
-            resolve_adressage(instr, machine->memoire, machine->A);
-            if (instr->operande > machine->A)
-                return 2;
-            else if (instr->operande < machine->A)
-                return 0;
-            else if (instr->operande = machine->A)
-                return 1;
+            // Comparaison ACC avec opérande : seuls N et Z changent, ACC est intact
+            // [corrigé] plus de "return 0/1/2" (confondus avec les codes d'erreur) ni de "=" au lieu de "=="
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
+            }
+            maj_indicateurs_comparaison(machine, machine->A, instr->operande);
             break;
 
         case CPX:
-            //Comparaison XR avec opérande
-            resolve_adressage(instr, machine->memoire, machine->X);
-            if (instr->operande > machine->X)
-                return 2;
-            else if (instr->operande < machine->X)
-                return 0;
-            else if (instr->operande = machine->X)
-                return 1;
+            // Comparaison XR avec opérande
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
+            }
+            maj_indicateurs_comparaison(machine, machine->X, instr->operande);
             break;
 
+        // Branchements : PC <- Oval (interprétation stricte du §A.4, voir le readme)
         case BRI:
             // Branchement inconditionnel
-            resolve_adressage(instr, machine->memoire, machine->X);
-            if (instr->operande < 0 || instr->operande > 511) {
-                printf("Erreur : adresse de branchement hors limites (0-511)\n");
+            code = resolve_adressage(instr, machine->memoire, machine->X);
+            if (code != Error_None) {
+                return code;
+            }
+            if (!adresse_valide(instr->operande)) {
                 return Error_Address;
             }
-            machine->PC = instr->operande;
+            machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
             break;
 
         case BZT:
             // Branchement si Z est True (=1)
             if (machine->flag_zero) {
-                resolve_adressage(instr, machine->memoire, machine->X);
-                if (instr->operande < 0 || instr->operande > 511) {
-                    printf("Erreur : adresse de branchement hors limites (0-511)\n");
+                code = resolve_adressage(instr, machine->memoire, machine->X);
+                if (code != Error_None) {
+                    return code;
+                }
+                if (!adresse_valide(instr->operande)) {
                     return Error_Address;
                 }
-                machine->PC = instr->operande;
+                machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
             }
             break;
 
         case BZF:
             // Branchement si Z est False (=0)
             if (!machine->flag_zero) {
-                resolve_adressage(instr, machine->memoire, machine->X);
-                if (instr->operande < 0 || instr->operande > 511) {
-                    printf("Erreur : adresse de branchement hors limites (0-511)\n");
+                code = resolve_adressage(instr, machine->memoire, machine->X);
+                if (code != Error_None) {
+                    return code;
+                }
+                if (!adresse_valide(instr->operande)) {
                     return Error_Address;
                 }
-                machine->PC = instr->operande;
+                machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
             }
             break;
 
         case BNT:
             // Branchement si N est True (=1)
             if (machine->flag_negatif) {
-                resolve_adressage(instr, machine->memoire, machine->X);
-                if (instr->operande < 0 || instr->operande > 511) {
-                    printf("Erreur : adresse de branchement hors limites (0-511)\n");
+                code = resolve_adressage(instr, machine->memoire, machine->X);
+                if (code != Error_None) {
+                    return code;
+                }
+                if (!adresse_valide(instr->operande)) {
                     return Error_Address;
                 }
-                machine->PC = instr->operande;
+                machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
             }
             break;
 
         case BNF:
             // Branchement si N est False (=0)
             if (!machine->flag_negatif) {
-                resolve_adressage(instr, machine->memoire, machine->X);
-                if (instr->operande < 0 || instr->operande > 511) {
-                    printf("Erreur : adresse de branchement hors limites (0-511)\n");
+                code = resolve_adressage(instr, machine->memoire, machine->X);
+                if (code != Error_None) {
+                    return code;
+                }
+                if (!adresse_valide(instr->operande)) {
                     return Error_Address;
                 }
-                machine->PC = instr->operande;
+                machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
             }
             break;
 
+        case INP:
+            return Error_Not_Implemented;
+
+        case OUT:
+            return Error_Not_Implemented;
+
+        case STP:
+            // [ajouté] Arrêt : l'opérande (code de status) est chargée dans ACC (remarques du §A.6)
+            machine->A = instr->operande;
+            machine->en_marche = false;
+            break;
+
         default:
-            printf("Opcode non implémenté : %d\n", instr->opcode);
-            return Error_Addr_Mode;
+            return Error_Code_Op;
     }
 
     return Error_None;
 }
 
+// Initialisation de la "machine"
+void init_machine(Machine *machine) {
+    for (int i = 0; i < TAILLE_MEMOIRE; i++) {
+        machine->memoire[i] = 0;
+    }
+    machine->IR = 0;
+    machine->A = 0;
+    machine->X = 0;
+    machine->PC = 0;
+    machine->flag_zero = false;
+    machine->flag_negatif = false;
+    machine->en_marche = true;
+}
+
+// Exécution d'1 étape
+ErrorCode executer_etape(Machine *machine) {
+    Instruction instr;
+    ErrorCode code;
+
+    // 1. FETCH : IR <- mem[PC]
+    if ((machine->PC >= 0 && machine->PC < 512) == false) {
+        return Error_Address;
+        
+    }
+    machine->IR = machine->memoire[machine->PC];
+
+    // 2. DECODE : réutilise le Step 1
+    code = decode_instruction(machine->IR, &instr);
+    if (code != Error_None) return code;
+
+    // 3. PC <- PC + 1, AVANT l'exécution : un branchement pourra l'écraser
+    machine->PC++;
+
+    // 4-5-6. Résolution de l'opérande, exécution, mise à jour des registres
+    return execute_operande(&instr, machine);
+}
+
 // Affiche l'état de la mémoire machine
 void affichage_machine(Machine *machine) {
+    Instruction instr;
 
     printf("État de la machine :\n");
+
+    printf("IR : ", machine->IR);
+    if (decode_instruction(machine->IR, &instr) == Error_None) {
+        printf("  (%s, mode %d, opérande %d)", mnemoniques[instr.opcode], instr.mode, instr.operande);
+    }
+    printf("\n");
     printf("A : %d\n", machine->A);
     printf("X : %d\n", machine->X);
     printf("PC : %d\n", machine->PC);
@@ -379,14 +494,36 @@ void affichage_erreur(ErrorCode code) {
             printf("Erreur : Dépassement de capacité.\n");
             break;
 
+        case Error_Not_Implemented :
+            printf("Erreur : Instruction non implémentée (Step 3).\n");
+            break;
+
         default:
             printf("Erreur inconnue.\n");
             break;
     }
 
-
-
 }
+
+static int nb_tests = 0, nb_echecs = 0;
+
+// Copie un programme en mémoire à partir de l'adresse 0
+void charger_programme(Machine *machine, const uint16_t *programme, int taille) {
+    for (int i = 0; i < taille; i++) {
+        machine->memoire[i] = programme[i];
+    }
+}
+
+// enchaîne les étapes jusqu'à STP une erreur ou max_etapes
+ErrorCode executer_programme(Machine *machine, int max_etapes) {
+    ErrorCode code = Error_None;
+    for (int i = 0; i < max_etapes && machine->en_marche; i++) {
+        code = executer_etape(machine);
+        if (code != Error_None) break;
+    }
+    return code;
+}
+
 
 int main() {
 
