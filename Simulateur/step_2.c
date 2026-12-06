@@ -505,8 +505,6 @@ void affichage_erreur(ErrorCode code) {
 
 }
 
-static int nb_tests = 0, nb_echecs = 0;
-
 // Copie un programme en mémoire à partir de l'adresse 0
 void charger_programme(Machine *machine, const uint16_t *programme, int taille) {
     for (int i = 0; i < taille; i++) {
