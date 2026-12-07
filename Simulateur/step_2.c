@@ -430,6 +430,7 @@ void init_machine(Machine *machine) {
 
 // Exécution d'1 étape
 ErrorCode executer_etape(Machine *machine) {
+
     Instruction instr;
     ErrorCode code;
 
@@ -442,7 +443,9 @@ ErrorCode executer_etape(Machine *machine) {
 
     // réutilise le Step 1
     code = decode_instruction(machine->IR, &instr);
-    if (code != Error_None) return code;
+    if (code != Error_None) {
+        return code;
+    }
 
     // PC <- PC + 1, AVANT l'exécution, un branchement pourra l'écraser
     machine->PC++;
@@ -517,20 +520,26 @@ ErrorCode executer_programme(Machine *machine, int max_etapes) {
     ErrorCode code = Error_None;
     for (int i = 0; i < max_etapes && machine->en_marche; i++) {
         code = executer_etape(machine);
-        if (code != Error_None) break;
-    }
+        if (code != Error_None) {
+            break;
+        }
+
     return code;
+    }
 }
 
 
 int main() {
 
-    uint16_t data = 939;
-    Instruction instr;
+    printf("\n== Démonstration affichage ==\n");
     Machine machine_M2M;
-    ErrorCode result = decode_instruction(data, &instr);
-    
-    printf("%d", (int)result);
+    init_machine(&machine_M2M);
+    const uint16_t prog[] = { 0x0280, 0x0182, 0x02A1, 0x0011 };
+    charger_programme(&machine_M2M, prog, 4);
+    ErrorCode result = executer_programme(&machine_M2M, 100);
+    affichage_erreur(result);
+    affichage_machine(&machine_M2M);
+    affichage_memoire(&machine_M2M, 0, 5);
 
     return 0;
 
