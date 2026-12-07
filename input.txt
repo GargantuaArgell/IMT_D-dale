@@ -1,0 +1,46 @@
+* ===== Fichier de test du decoupage M2M =====
+* Chaque ligne '*' annonce le resultat attendu pour la ligne suivante
+* --- Lignes correctes ---
+* OK : label + instruction + operande + commentaire
+loop ADA #50   ACC = ACC + mem[50+XR]
+* OK : pas de label (ligne qui commence par un blanc)
+     LDA 10
+* OK : separateurs = tabulations
+deb	STA	20	commentaire apres tabulation
+* OK : label de 4 caracteres pile
+abcd JMP loop
+* OK : label qui commence par un chiffre
+1a   LDA 3
+* OK : instruction de 31 caracteres pile (taille max)
+     AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA 5
+* OK : STP avec son operande
+fin  STP 0
+* --- Lignes ignorees (aucun affichage) ---
+
+        
+* ceci est un commentaire
+* --- Erreurs ---
+* ERREUR : label de plus de 4 caracteres
+abcde LDA 1
+* ERREUR : caractere interdit dans le label
+lb_1 LDA 2
+* ERREUR : caractere interdit dans le label (ligne qui commence par #)
+#50 LDA 2
+* ERREUR : label sans instruction
+seul
+* ERREUR : label sans instruction (blancs apres le label)
+seul    
+* ERREUR : instruction sans operande
+     LDA
+* ERREUR : instruction sans operande (avec label)
+lab  STA   
+* ERREUR : instruction de 32 caracteres (trop longue)
+     BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB 5
+* ERREUR : operande trop longue
+     LDA 9999999999999999999999999999999999999999
+* ERREUR : ligne de plus de 254 caracteres
+     LDA 1   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+* OK : ligne en fin Windows (CRLF)
+crlf LDA 7
+* OK : derniere ligne sans retour a la ligne
+last STP 0

@@ -1,0 +1,21 @@
+ligne   5 : label=loop   instruction=ADA   operande=#50
+ligne   7 : label=       instruction=LDA   operande=10
+ligne   9 : label=deb    instruction=STA   operande=20
+ligne  11 : label=abcd   instruction=JMP   operande=loop
+ligne  13 : label=1a     instruction=LDA   operande=3
+ligne  15 : label=       instruction=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA operande=5
+ligne  17 : label=fin    instruction=STP   operande=0
+ligne  24 : ERREUR : label de plus de 4 caractères
+ligne  26 : ERREUR : caractère interdit dans le label (lettres et chiffres seulement)
+ligne  28 : ERREUR : caractère interdit dans le label (lettres et chiffres seulement)
+ligne  30 : ERREUR : label sans instruction
+ligne  32 : ERREUR : label sans instruction
+ligne  34 : ERREUR : instruction sans opérande
+ligne  36 : ERREUR : instruction sans opérande
+ligne  38 : ERREUR : instruction ou opérande de plus de 31 caractères
+ligne  40 : ERREUR : instruction ou opérande de plus de 31 caractères
+ligne  42 : ERREUR : ligne de plus de 254 caractères
+ligne  44 : label=crlf   instruction=LDA   operande=7
+ligne  46 : label=last   instruction=STP   operande=0
+
+46 ligne(s) lue(s), 9 instruction(s)/directive(s), 10 erreur(s)
