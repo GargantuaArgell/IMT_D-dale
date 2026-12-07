@@ -107,6 +107,14 @@ void fermer_fichier(FILE *f) {
 void initialisation_memoire(char *nom_fichier, Machine *machine){
     FILE *fichier = ouvrir_fichier(nom_fichier);
 
+    if (fichier == NULL) {
+        exit(EXIT_FAILURE);
+    }
+
+    for (int i = 0; i < TAILLE_MEMOIRE; i++) {
+        machine->memoire[i] = 0;
+    }
+
     fread(machine->memoire, 2, TAILLE_MEMOIRE, fichier);
 
     fermer_fichier(fichier);
@@ -179,18 +187,18 @@ ErrorCode resolve_adressage(Instruction *instr, Machine *machine) {
 
         case Direct:
             adresse = instr->operande;
-            if (adresse >= 0 && adresse < 512){
+            if (adresse < 0 || adresse >= TAILLE_MEMOIRE){
                 return Error_Address;
             }
             instr->operande = (int16_t)machine->memoire[adresse];
             break;
 
         case Indirect:
-            if (instr->operande >= 0 && instr->operande < 512){
+            if (instr->operande < 0 || instr->operande >= TAILLE_MEMOIRE){
                 return Error_Address;
             }
             adresse = machine->memoire[instr->operande];
-            if (adresse >= 0 && adresse < 512){
+            if (adresse < 0 || adresse >= TAILLE_MEMOIRE){
                 return Error_Address;
             }
             instr->operande = (int16_t)machine->memoire[adresse];
@@ -198,7 +206,7 @@ ErrorCode resolve_adressage(Instruction *instr, Machine *machine) {
 
         case Indexed:
             adresse = (int32_t)instr->operande + machine->X;
-            if (adresse >= 0 && adresse < 512){
+            if (adresse < 0 || adresse >= TAILLE_MEMOIRE){
                 return Error_Address;
             }
             instr->operande = (int16_t)machine->memoire[adresse];
@@ -218,7 +226,7 @@ ErrorCode resolve_adressage(Instruction *instr, Machine *machine) {
         adresse = instr->operande;
 
     } else if (instr->mode == Indirect) {
-        if (instr->operande >= 0 && instr->operande < 512){
+        if (instr->operande < 0 || instr->operande >= TAILLE_MEMOIRE){
             return Error_Address;
         }
         adresse = machine->memoire[instr->operande];
@@ -232,11 +240,14 @@ ErrorCode resolve_adressage(Instruction *instr, Machine *machine) {
 
     }
 
-    if (adresse >= 0 && adresse < 512) {
+    if (adresse < 0 || adresse >= TAILLE_MEMOIRE){
         return Error_Address;
     }
-    machine->memoire[adresse] = (uint16_t)machine->A;
-
+    if (instr->opcode == STX) {
+        machine->memoire[adresse] = (uint16_t)machine->X;   // STX : on stocke X
+    } else {
+        machine->memoire[adresse] = (uint16_t)machine->A;   // STA : on stocke A
+    }
     return Error_None;
 }
 
@@ -460,11 +471,9 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
 }
 
 // Initialisation de la "machine"
-void init_machine(Machine *machine) {
+void init_machine(char *file, Machine *machine) {
 
-    char *file_exemple = "memory.bin";
-    
-    initialisation_memoire(file_exemple, machine);
+    initialisation_memoire(file, machine);
 
     machine->IR = 0;
     machine->A = 0;
@@ -561,15 +570,9 @@ void affichage_erreur(ErrorCode code) {
 
 }
 
-// Copie un programme en mémoire à partir de l'adresse 0
-void charger_programme(Machine *machine, const uint16_t *programme, int taille) {
-    for (int i = 0; i < taille; i++) {
-        machine->memoire[i] = programme[i];
-    }
-}
-
 // enchaîne les étapes jusqu'à STP une erreur ou max_etapes
-ErrorCode executer_programme(Machine *machine, int max_etapes) {
+ErrorCode executer_programme(Machine *machine) {
+    int max_etapes = 100;
     ErrorCode code = Error_None;
     for (int i = 0; i < max_etapes && machine->en_marche; i++) {
         code = executer_etape(machine);
@@ -586,13 +589,14 @@ int main() {
 
     printf("\n== Démonstration affichage ==\n");
     Machine machine_M2M;
-    init_machine(&machine_M2M);
-    const uint16_t prog[] = { 0x0280, 0x0182, 0x02A1, 0x0011 };
-    charger_programme(&machine_M2M, prog, 4);
-    ErrorCode result = executer_programme(&machine_M2M, 100);
+    char *file_exemple = "memory.bin";
+
+    init_machine(file_exemple, &machine_M2M);
+    
+    ErrorCode result = executer_programme(&machine_M2M);
     affichage_erreur(result);
     affichage_machine(&machine_M2M);
-    affichage_memoire(&machine_M2M, 0, 5);
+    affichage_memoire(&machine_M2M, 0, 55);
 
     return 0;
 
