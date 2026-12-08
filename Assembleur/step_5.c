@@ -17,23 +17,39 @@ typedef enum {
     SYNT_ERR_PAS_OPERANDE = 5, // manque d'opérande
     SYNT_ERR_MOT_LONG = 6, // instruction ou opérande trop longue
     SYNT_ERR_LIGNE_LONGUE = 7, // ligne plus longue que le buffer
-    SYNT_ERR_INSTR_INCONNUE = 8, // ni un mnémonique ni une directive
-    SYNT_ERR_OPERANDE_VIDE = 9, // rien après le &, le * ou le #
-    SYNT_ERR_OPERANDE_INVALIDE = 10, // opérande qui n'est ni un nombre ni un label
-    SYNT_ERR_MODE_INTERDIT = 11, // mode d'adressage pas permis pour ce mnémonique
-    SYNT_ERR_DIRECTIVE_NON_NUM = 12, // directive dont l'opérande n'est pas un nombre
-    SYNT_ERR_CON_SANS_LABEL = 13 // la directive CON doit avoir un label
+    SYNT_ERR_LABEL = 8, // erreur lors d'un problème avec le label
+    SYNT_ERR_MODE = 9 // erreur de mode
 } SyntErr;
 
 // Modes d'adressage (même codage que les bits 5 et 6 de l'instruction)
 typedef enum {
-    MODE_IMMEDIAT = 0, // [-]symbole
-    MODE_DIRECT = 1, // &symbole
-    MODE_INDIRECT = 2, // *symbole
-    MODE_INDEXE = 3 // #symbole
-} Mode;
+    Immediat = 0,
+    Direct = 1,
+    Indirect = 2,
+    Indexed = 3
+} AdressageMode;
 
-// Un mnémonique et les modes d'adressage qu'il accepte
+typedef enum {
+    LDA = 0,
+    STA = 1,
+    ADA = 2,
+    SBA = 3,
+    LDX = 4,
+    STX = 5,
+    ADX = 6,
+    SBX = 7,
+    CPA = 8,
+    CPX = 9,
+    BRI = 10,
+    BZT = 11,
+    BZF = 12,
+    BNT = 13,
+    BNF = 14,
+    INP = 15,
+    OUT = 16,
+    STP = 17
+} Opcode;
+
 typedef struct {
     const char *nom;
     bool immediat;
@@ -42,9 +58,10 @@ typedef struct {
     bool indexe;
 } Mnemonique;
 
-// Tableau des mnémoniques avec les modes permis (immédiat, direct, indirect, indexé)
-// L'indice dans le tableau est le code opération (LDA = 0 ... STP = 17)
-Mnemonique mnemoniques[] = {
+const char *directives[] = {"DAT", "VAR", "CON"};
+
+Mnemonique mnemonique[] = {
+
     {"LDA", true,  true,  true,  true},
     {"STA", false, true,  true,  true},
     {"ADA", true,  true,  true,  true},
@@ -63,22 +80,19 @@ Mnemonique mnemoniques[] = {
     {"INP", true,  false, false, false},
     {"OUT", true,  false, false, false},
     {"STP", true,  false, false, false}
-};
-int nb_mnemoniques = sizeof(mnemoniques) / sizeof(mnemoniques[0]);
 
-// Tableau des directives
-const char *directives[] = {"DAT", "VAR", "CON"};
-int nb_directives = sizeof(directives) / sizeof(directives[0]);
+};
 
 typedef struct {
     int numero; // numéro de la ligne dans le fichier
     char label[TAILLE_LABEL + 1]; // +1 pour le '\0' final
     char instruction[TAILLE_MOT];
     char operande[TAILLE_MOT];
-    Mode mode; // mode d'adressage (seulement pour un mnémonique)
-    bool operande_est_label; // true si l'opérande est un label, false si c'est un nombre
-    bool negatif; // true pour un label précédé d'un - (ex : LDA -X)
-    long valeur; // valeur de l'opérande quand c'est un nombre
+    AdressageMode mode; 
+    bool est_label; // valide si c'est un label ou pas
+    bool negatif;
+    int valeur; // valeur de l'opérande si c'est un nombre
+
 } Ligne;
 
 // Vrai si c est une fin de ligne \0, \n ou \r
@@ -189,131 +203,134 @@ SyntErr decouper_ligne(const char *texte, int numero, Ligne *ligne) {
     if (trop_long) {
         return SYNT_ERR_MOT_LONG;
     }
+
     return SYNT_ERR_OK;
 }
 
-// Renvoie l'indice du mnémonique dans le tableau, ou -1 si on ne le trouve pas
-int chercher_mnemonique(const char *mot) {
-    for (int i = 0; i < nb_mnemoniques; i++) {
-        if (strcmp(mot, mnemoniques[i].nom) == 0) {
-            return i;
+int chercher_mnemonique(const char *mot){
+    for (int i = 0;  i < 3; i++){
+        if (strcmp(mot, mnemonique[i].nom) == 0){
+            return i; 
         }
     }
     return -1;
 }
 
-// Vrai si le mot est une directive
-bool est_directive(const char *mot) {
-    for (int i = 0; i < nb_directives; i++) {
+bool est_directive(const char *mot){
+
+    for(int i = 0; i < 3; i++){
+
         if (strcmp(mot, directives[i]) == 0) {
             return true;
         }
     }
+
     return false;
 }
 
-// Vrai si tout le mot est un nombre (la valeur est mise dans *valeur)
-// si fin ne pointe pas sur le '\0' il reste des caractères en trop, ex : 12abc
-bool est_nombre(const char *mot, long *valeur) {
+bool est_nombre(const char *mot, int *valeur){
     char *fin;
 
-    if (mot[0] == '\0') {
+    if (mot[0] == '\0'){
         return false;
+
     }
-    *valeur = strtol(mot, &fin, 10);
+
+    *valeur = (int)strtol(mot, &fin, 10);
     return *fin == '\0';
+
 }
 
-// Vrai si le mot peut être un label : 1 à 4 caractères alphanumériques
-bool est_label(const char *mot) {
+bool est_label(const char *mot){
     int longueur = 0;
 
-    while (mot[longueur] != '\0') {
+    while (mot[longueur] != '\0'){
 
-        if (!isalnum((unsigned char) mot[longueur])) {
+        if (!isalnum((unsigned char) mot[longueur])){
             return false;
         }
 
-        if (longueur == TAILLE_LABEL) {
+        if (longueur == TAILLE_LABEL){
             return false;
         }
-        longueur++;
+        longueur ++;
+
     }
+
     return longueur > 0;
+
 }
 
-// Analyse syntaxique d'une ligne déjà découpée
-SyntErr analyser_ligne(Ligne *ligne) {
+SyntErr analyser_ligne(Ligne *ligne){
     int i = 0;
 
-    ligne->operande_est_label = false;
+    ligne->est_label = false;
     ligne->negatif = false;
     ligne->valeur = 0;
 
-    // Cas numéro 1 : une directive, l'opérande doit être un nombre
-    if (est_directive(ligne->instruction)) {
-        if (!est_nombre(ligne->operande, &ligne->valeur)) {
-            return SYNT_ERR_DIRECTIVE_NON_NUM;
+    //Cas 1 une directive
+    if (est_directive(ligne->instruction)){
+        if (!est_nombre(ligne->operande, &ligne->valeur)){
+            return SYNT_ERR_PAS_OPERANDE;
         }
-        if (strcmp(ligne->instruction, "CON") == 0 && ligne->label[0] == '\0') {
-            return SYNT_ERR_CON_SANS_LABEL;
+        if (strcmp(ligne->instruction, "CON") == 0 && ligne->label[0] == '\0'){
+            return SYNT_ERR_LABEL;
         }
         return SYNT_ERR_OK;
+
     }
 
-    // Cas numéro 2 : un mnémonique
+    // Cas numéro 2 mnémonique
     int indice = chercher_mnemonique(ligne->instruction);
-    if (indice == -1) {
-        return SYNT_ERR_INSTR_INCONNUE;
+    if (indice == -1){
+        return SYNT_ERR_PAS_INSTRUCTION;
     }
 
-    // on trouve le mode d'adressage avec le premier caractère de l'opérande
-    if (ligne->operande[0] == '&') {
-        ligne->mode = MODE_DIRECT;
-        i = 1; // on saute le &
-    } else if (ligne->operande[0] == '*') {
-        ligne->mode = MODE_INDIRECT;
-        i = 1; // on saute le *
-    } else if (ligne->operande[0] == '#') {
-        ligne->mode = MODE_INDEXE;
-        i = 1; // on saute le #
+    // Mode d'adressage
+    if (ligne->operande[0] == '&'){
+        ligne->mode = Direct;
+        i = 1; // pour sauter le &
+    } else if (ligne -> operande[0] == '*'){
+        ligne->mode = Indirect;
+        i = 1; // On saute le *
+    } else if (ligne->operande[0] == '#'){
+        ligne->mode = Indexed;
+        i = 1; // On saute 1 pour l'indicateur
     } else {
-        ligne->mode = MODE_IMMEDIAT;
+        ligne->mode = Immediat;
     }
 
-    // il faut quelque chose après le &, le * ou le #
-    if (ligne->operande[i] == '\0') {
-        return SYNT_ERR_OPERANDE_VIDE;
+    if (ligne->operande[i] == '\0'){
+        return SYNT_ERR_PAS_OPERANDE;
     }
 
-    // on regarde si c'est un nombre, sinon c'est peut-être un label
-    if (!est_nombre(ligne->operande + i, &ligne->valeur)) {
-
-        // en immédiat on peut avoir un label signé (ex : -X)
-        if (ligne->mode == MODE_IMMEDIAT && ligne->operande[i] == '-') {
+    // on regarde si c'est un nom ou/et label
+    if (!est_nombre(ligne->operande + i, &ligne->valeur)){
+        if (ligne->mode == Immediat && ligne->operande[i] == '-'){  
             ligne->negatif = true;
             i++;
         }
-        if (!est_label(ligne->operande + i)) {
-            return SYNT_ERR_OPERANDE_INVALIDE;
+        if (!est_label(ligne->operande + i)){
+            return SYNT_ERR_PAS_OPERANDE;
         }
-        ligne->operande_est_label = true;
+        ligne->est_label = true;
     }
 
     // on vérifie que le mode est permis pour ce mnémonique
-    if (ligne->mode == MODE_IMMEDIAT && !mnemoniques[indice].immediat) {
-        return SYNT_ERR_MODE_INTERDIT;
+    if (ligne->mode == Immediat && !mnemonique[indice].immediat) {
+        return SYNT_ERR_MODE;
     }
-    if (ligne->mode == MODE_DIRECT && !mnemoniques[indice].direct) {
-        return SYNT_ERR_MODE_INTERDIT;
+    if (ligne->mode == Direct && !mnemonique[indice].direct) {
+        return SYNT_ERR_MODE;
     }
-    if (ligne->mode == MODE_INDIRECT && !mnemoniques[indice].indirect) {
-        return SYNT_ERR_MODE_INTERDIT;
+    if (ligne->mode == Indirect && !mnemonique[indice].indirect) {
+        return SYNT_ERR_MODE;
     }
-    if (ligne->mode == MODE_INDEXE && !mnemoniques[indice].indexe) {
-        return SYNT_ERR_MODE_INTERDIT;
+    if (ligne->mode == Indexed && !mnemonique[indice].indexe) {
+        return SYNT_ERR_MODE;
     }
     return SYNT_ERR_OK;
+
 }
 
 // Affichage des messages d'erreurs comme pour le simulateur
@@ -344,30 +361,6 @@ void afficher_erreur_synt(SyntErr code, int numero) {
 
         case SYNT_ERR_LIGNE_LONGUE:
             printf("ligne de plus de %d caractères\n", TAILLE_LIGNE - 2);
-            break;
-
-        case SYNT_ERR_INSTR_INCONNUE:
-            printf("instruction inconnue (ni mnémonique ni directive)\n");
-            break;
-
-        case SYNT_ERR_OPERANDE_VIDE:
-            printf("rien après le mode d'adressage\n");
-            break;
-
-        case SYNT_ERR_OPERANDE_INVALIDE:
-            printf("opérande qui n'est ni un nombre ni un label\n");
-            break;
-
-        case SYNT_ERR_MODE_INTERDIT:
-            printf("mode d'adressage interdit pour cette instruction\n");
-            break;
-
-        case SYNT_ERR_DIRECTIVE_NON_NUM:
-            printf("une directive attend un nombre\n");
-            break;
-
-        case SYNT_ERR_CON_SANS_LABEL:
-            printf("la directive CON doit avoir un label\n");
             break;
 
         default:
@@ -439,10 +432,6 @@ int main(int argc, char *argv[]) {
         } else {
             code = decouper_ligne(debut, numero, &ligne);
 
-            // si le découpage est bon, on passe à l'analyse syntaxique
-            if (code == SYNT_ERR_OK) {
-                code = analyser_ligne(&ligne);
-            }
         }
 
         // Affichage de ce qui a été trouvé

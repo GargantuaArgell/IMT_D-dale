@@ -52,6 +52,7 @@ typedef struct {
     Opcode opcode;
     AdressageMode mode;
     int16_t operande;
+
 } Instruction;
 
 typedef struct {
@@ -61,6 +62,7 @@ typedef struct {
     uint16_t PC;
     bool flag_zero, flag_negatif;
     bool en_marche;
+    
 } Machine;
 
 // Définition des modes d'adressage autorisés pour chaque opcode
