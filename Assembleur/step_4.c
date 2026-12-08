@@ -47,6 +47,7 @@ int lire_mot(const char *texte, int i, char *dest, int taille_max, bool *trop_lo
     int longueur = 0;
 
     while (!isblank((unsigned char)texte[i]) && !fin_de_ligne(texte[i])) {
+
         if (longueur < taille_max - 1) {
             dest[longueur] = texte[i];
             longueur++;
@@ -56,7 +57,6 @@ int lire_mot(const char *texte, int i, char *dest, int taille_max, bool *trop_lo
         }
         i++;
     }
-    
     dest[longueur] = '\0';
     return i;
 }
@@ -77,82 +77,70 @@ SyntErr decouper_ligne(const char *texte, int numero, Ligne *ligne) {
         return SYNT_ERR_IGNORE;
     }
 
-    // Un caractère alphanumérique en première colonne --> label
+    // Cas numéro 1 : le label
+    // Un caractère alphanumérique en première colonne
     if (isalnum((unsigned char) texte[0])) {
+
         int longueur = 0;
+        while (!isblank((unsigned char) texte[i]) && !fin_de_ligne(texte[i])) {
 
-        while (!isblank((unsigned char)texte[i]) && !fin_de_ligne(texte[i])) {
-
-            if (!isalnum((unsigned char)texte[i])) {
+            if (!isalnum((unsigned char) texte[i])) {
                 return SYNT_ERR_LABEL_CAR;
             }
 
             if (longueur == TAILLE_LABEL) {
                 return SYNT_ERR_LABEL_LONG;
             }
-
             ligne->label[longueur] = texte[i];
             longueur++;
             i++;
 
         }
-
         ligne->label[longueur] = '\0';
-
     }
-
-    // Ni blanc, ni lettre/chiffre, ni '*' donc erreur dans la ligne
-    else if (!isblank((unsigned char)texte[0])) {
+    // autre symbole utilisé comme #
+    else if (!isblank((unsigned char) texte[0])) {
         return SYNT_ERR_LABEL_CAR;
-
     }
 
-    // L'instruction (mnémonique ou directive), après un ou plusieurs blancs
+    // On saut les blancs
     i = sauter_blancs(texte, i);
 
+    // on regarde si on a une instruction après le label
     if (fin_de_ligne(texte[i])) {
-
         if (ligne->label[0] != '\0') {
             return SYNT_ERR_PAS_INSTRUCTION; // un label tout seul
 
         }
         return SYNT_ERR_IGNORE; // ligne qui ne contient que des blancs
-
     }
 
+    // on récupère l'opération
     i = lire_mot(texte, i, ligne->instruction, TAILLE_MOT, &trop_long);
-
     if (trop_long) {
         return SYNT_ERR_MOT_LONG; // vérifie la bonne taille de l'instruction
-
     }
 
-    // L'opérande, après un ou plusieurs blancs
+    // on vérifie les blancs
     i = sauter_blancs(texte, i);
 
+    // de nouveau on vérifie si on à l'opérande
     if (fin_de_ligne(texte[i])) {
-
         return SYNT_ERR_PAS_OPERANDE;
-
     }
 
+    //on lit l'opérande
     i = lire_mot(texte, i, ligne->operande, TAILLE_MOT, &trop_long);
-
     if (trop_long) {
-
         return SYNT_ERR_MOT_LONG;
-
     }
-
     return SYNT_ERR_OK;
-
 }
 
 // Affichage des messages d'erreurs comme pour le simulateur
 void afficher_erreur_synt(SyntErr code, int numero) {
 
     printf("ligne %3d : ERREUR : ", numero);
-
     switch (code) {
 
         case SYNT_ERR_LABEL_LONG:
@@ -189,9 +177,8 @@ void afficher_erreur_synt(SyntErr code, int numero) {
 
 // Affichage d'une ligne comme pour le simulateur
 void afficher_ligne(const Ligne *ligne) {
-    // %-6s : chaîne alignée à gauche sur 6 caractères (affichage en colonnes)
-    printf("ligne %3d : label=%-6s instruction=%-5s operande=%s\n",
-           ligne->numero, ligne->label, ligne->instruction, ligne->operande);
+    // %-6s : chaîne alignée à gauche (-) sur 6 caractères (affichage en colonnes)
+    printf("ligne %3d : label=%-6s instruction=%-5s operande=%s\n", ligne->numero, ligne->label, ligne->instruction, ligne->operande); // comprendre pas pourquoi j'ai une erreur ici
 }
 
 int main(int argc, char *argv[]) {
@@ -200,7 +187,6 @@ int main(int argc, char *argv[]) {
     if (argc != 2) {
         printf("Utilisation : %s fichier.m2m\n", argv[0]);
         return 1;
-
     }
 
     FILE *fichier = fopen(argv[1], "r");
@@ -226,19 +212,14 @@ int main(int argc, char *argv[]) {
         // on saute les 3 octets invisibles EF BB BF au début de la 1re ligne --> recommendation
         char *debut = texte;
         if (numero == 1 && (unsigned char)texte[0] == 0xEF && (unsigned char)texte[1] == 0xBB && (unsigned char)texte[2] == 0xBF) {
-
             debut = texte + 3;
-
         }
 
-        // Pas de '\n' dans le buffer : soit la ligne est trop longue,
-        // soit c'est la dernière ligne du fichier (qui peut ne pas en avoir).
+        // Pas de '\n' dans le buffer : soit la ligne est trop longue soit c'est la dernière ligne du fichier (qui peut ne pas en avoir).
         bool trop_longue = false;
-
         if (strchr(texte, '\n') == NULL) {
 
             int c = fgetc(fichier);
-
             if (c != EOF) {
 
                 trop_longue = true;
@@ -251,18 +232,14 @@ int main(int argc, char *argv[]) {
         }
 
         if (trop_longue) {
-
             code = SYNT_ERR_LIGNE_LONGUE;
-
         } else {
-
             code = decouper_ligne(debut, numero, &ligne);
 
         }
 
         // Affichage de ce qui a été trouvé
         if (code == SYNT_ERR_OK) {
-
             afficher_ligne(&ligne);
             nb_instructions++;
 
@@ -274,7 +251,6 @@ int main(int argc, char *argv[]) {
     }
 
     fclose(fichier);
-
     printf("\n%d ligne(s) lue(s), %d instruction(s)/directive(s), %d erreur(s)\n",
            numero, nb_instructions, nb_erreurs);
 
