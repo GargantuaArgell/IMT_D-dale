@@ -18,7 +18,9 @@ typedef enum {
     SYNT_ERR_MOT_LONG = 6, // instruction ou opérande trop longue
     SYNT_ERR_LIGNE_LONGUE = 7, // ligne plus longue que le buffer
     SYNT_ERR_LABEL = 8, // erreur lors d'un problème avec le label
-    SYNT_ERR_MODE = 9 // erreur de mode
+    SYNT_ERR_MODE = 9, // mode d'adressage interdit pour ce mnémonique
+    SYNT_ERR_INSTR_INCONNUE = 10, // ni mnémonique ni directive
+    SYNT_ERR_OPERANDE_INVALIDE = 11 // opérande qui n'est ni un nombre ni un label valide
 } SyntErr;
 
 // Modes d'adressage (même codage que les bits 5 et 6 de l'instruction)
@@ -207,8 +209,12 @@ SyntErr decouper_ligne(const char *texte, int numero, Ligne *ligne) {
     return SYNT_ERR_OK;
 }
 
+#define NB_MNEMONIQUES 18
+#define NB_DIRECTIVES 3
+
+// Renvoie l'indice du mnémonique dans le tableau, ou -1 si on ne le trouve pas
 int chercher_mnemonique(const char *mot){
-    for (int i = 0;  i < 3; i++){
+    for (int i = 0; i < NB_MNEMONIQUES; i++){
         if (strcmp(mot, mnemonique[i].nom) == 0){
             return i; 
         }
@@ -216,9 +222,10 @@ int chercher_mnemonique(const char *mot){
     return -1;
 }
 
+// Vrai si le mot est une directive
 bool est_directive(const char *mot){
 
-    for(int i = 0; i < 3; i++){
+    for(int i = 0; i < NB_DIRECTIVES; i++){
 
         if (strcmp(mot, directives[i]) == 0) {
             return true;
@@ -228,6 +235,8 @@ bool est_directive(const char *mot){
     return false;
 }
 
+// Vrai si tout le mot est un nombre
+// si fin ne pointe pas sur le '\0' il reste des caractères en trop, ex : 12abc
 bool est_nombre(const char *mot, int *valeur){
     char *fin;
 
@@ -241,6 +250,7 @@ bool est_nombre(const char *mot, int *valeur){
 
 }
 
+// Vrai si le mot peut être un label : 1 à 4 caractères alphanumériques
 bool est_label(const char *mot){
     int longueur = 0;
 
@@ -261,17 +271,19 @@ bool est_label(const char *mot){
 
 }
 
+// Analyse syntaxique d'une ligne déjà découpée
 SyntErr analyser_ligne(Ligne *ligne){
     int i = 0;
 
     ligne->est_label = false;
     ligne->negatif = false;
     ligne->valeur = 0;
+    ligne->mode = Immediat;
 
     //Cas 1 une directive
     if (est_directive(ligne->instruction)){
         if (!est_nombre(ligne->operande, &ligne->valeur)){
-            return SYNT_ERR_PAS_OPERANDE;
+            return SYNT_ERR_OPERANDE_INVALIDE;
         }
         if (strcmp(ligne->instruction, "CON") == 0 && ligne->label[0] == '\0'){
             return SYNT_ERR_LABEL;
@@ -283,7 +295,7 @@ SyntErr analyser_ligne(Ligne *ligne){
     // Cas numéro 2 mnémonique
     int indice = chercher_mnemonique(ligne->instruction);
     if (indice == -1){
-        return SYNT_ERR_PAS_INSTRUCTION;
+        return SYNT_ERR_INSTR_INCONNUE;
     }
 
     // Mode d'adressage
@@ -311,7 +323,7 @@ SyntErr analyser_ligne(Ligne *ligne){
             i++;
         }
         if (!est_label(ligne->operande + i)){
-            return SYNT_ERR_PAS_OPERANDE;
+            return SYNT_ERR_OPERANDE_INVALIDE;
         }
         ligne->est_label = true;
     }
@@ -361,6 +373,22 @@ void afficher_erreur_synt(SyntErr code, int numero) {
 
         case SYNT_ERR_LIGNE_LONGUE:
             printf("ligne de plus de %d caractères\n", TAILLE_LIGNE - 2);
+            break;
+
+        case SYNT_ERR_LABEL:
+            printf("la directive CON exige un label\n");
+            break;
+
+        case SYNT_ERR_MODE:
+            printf("mode d'adressage interdit pour cette instruction\n");
+            break;
+
+        case SYNT_ERR_INSTR_INCONNUE:
+            printf("instruction inconnue (ni mnémonique ni directive)\n");
+            break;
+
+        case SYNT_ERR_OPERANDE_INVALIDE:
+            printf("opérande invalide (ni nombre ni label)\n");
             break;
 
         default:
@@ -431,6 +459,11 @@ int main(int argc, char *argv[]) {
             code = SYNT_ERR_LIGNE_LONGUE;
         } else {
             code = decouper_ligne(debut, numero, &ligne);
+
+            // si le découpage est bon, on passe à l'analyse syntaxique
+            if (code == SYNT_ERR_OK) {
+                code = analyser_ligne(&ligne);
+            }
 
         }
 

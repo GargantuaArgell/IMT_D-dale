@@ -3,8 +3,9 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdbool.h>
+#include <stdint.h>
 
-#define TAILLE_MEMOIRE 512
+#define TAILLE_MEMOIRE 512 // nombre de mots de la mémoire M2M
 #define TAILLE_LIGNE 256 // taille du buffer à passer à fgets
 #define TAILLE_LABEL 4 // 1 à 4 caractères alphanumériques
 #define TAILLE_MOT 32 // longueur maximale d'une instruction ou d'une opérande ('\0' compris)
@@ -21,7 +22,12 @@ typedef enum {
     SYNT_ERR_INSTR_INCONNUE = 8, // ni un mnémonique ni une directive
     SYNT_ERR_OPERANDE_INVALIDE = 9, // opérande qui n'est ni un nombre ni un label
     SYNT_ERR_MODE_INTERDIT = 10, // mode d'adressage pas permis pour ce mnémonique
-    SYNT_ERR_DIRECTIVE_NON_NUM = 11 // directive dont l'opérande n'est pas un nombre
+    SYNT_ERR_DIRECTIVE_NON_NUM = 11, // directive dont l'opérande n'est pas un nombre
+    SYNT_ERR_CON_SANS_LABEL = 12, // la directive CON doit avoir un label
+    SYNT_ERR_TAILLE_DAT = 13, // DAT doit réserver au moins 1 mot
+    SYNT_ERR_LABEL_DOUBLE = 14, // label déjà défini plus haut
+    SYNT_ERR_TABLEAU_PLEIN = 15, // plus assez de place dans le tableau des instructions
+    SYNT_ERR_DEBUT = 16 // le programme ne commence pas par une instruction
 } SyntErr;
 
 // Modes d'adressage (même codage que les bits 5 et 6 de l'instruction)
@@ -63,13 +69,28 @@ bool modes_permis[NB_MNEMONIQUES][4] = {
     {true,  false, false, false}  // STP
 };
 
+// Directives : l'indice correspond à l'enum Directive
 const char *directives[NB_DIRECTIVES] = {"DAT", "VAR", "CON"};
+
+typedef enum {
+    DIR_DAT = 0, // réserve n mots
+    DIR_VAR = 1, // réserve 1 mot avec une valeur
+    DIR_CON = 2, // constante, pas de place en mémoire
+    PAS_DIRECTIVE = 3 // c'est un mnémonique
+} Directive;
 
 typedef struct {
     int numero; // numéro de la ligne dans le fichier
     char label[TAILLE_LABEL + 1]; // +1 pour le '\0' final
     char instruction[TAILLE_MOT];
     char operande[TAILLE_MOT];
+    int code_op; // code opération du mnémonique, -1 si directive
+    Directive directive;
+    Mode mode;
+    bool est_label;
+    char nom_label[TAILLE_LABEL + 1]; // le label de l'opérande sans & * # -
+    bool negatif;
+    int valeur; // valeur de l'opérande si c'est un nombre
 } Ligne;
 
 // Vrai si c est une fin de ligne \0, \n ou \r
@@ -193,25 +214,25 @@ int chercher_mnemonique(const char *mot) {
     return -1;
 }
 
-// Vrai si le mot est une directive
-bool est_directive(const char *mot) {
+// Renvoie la directive correspondant au mot, ou PAS_DIRECTIVE
+Directive chercher_directive(const char *mot) {
     for (int i = 0; i < NB_DIRECTIVES; i++) {
         if (strcmp(mot, directives[i]) == 0) {
-            return true;
+            return i;
         }
     }
-    return false;
+    return PAS_DIRECTIVE;
 }
 
-// Vrai si tout le mot est un nombre
+// Vrai si tout le mot est un nombre, la valeur est mise dans valeur
 // si fin ne pointe pas sur le '\0' il reste des caractères en trop, ex : 12abc
-bool est_nombre(const char *mot) {
+bool est_nombre(const char *mot, int *valeur) {
     char *fin;
 
     if (mot[0] == '\0') {
         return false;
     }
-    strtol(mot, &fin, 10);
+    *valeur = (int) strtol(mot, &fin, 10);
     return *fin == '\0';
 }
 
@@ -233,25 +254,31 @@ bool est_label(const char *mot) {
     return longueur > 0;
 }
 
-// Renvoie l'indice de la case dont le label est celui cherché, ou -1 si on ne le trouve pas
-int chercher_label(const Ligne tableau[], int nb_cases, const char *label, int index_exclu) {
-    for (int i = 0; i < nb_cases; i++) {
-        if (i != index_exclu && strcmp(tableau[i].label, label) == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 // Analyse syntaxique d'une ligne déjà découpée
-SyntErr analyser_ligne(const Ligne *ligne) {
+// on remplit les champs code_op, directive, mode, valeur... de la ligne
+SyntErr analyser_ligne(Ligne *ligne) {
     int i = 0;
     Mode mode;
 
+    // valeurs par défaut
+    ligne->code_op = -1;
+    ligne->mode = MODE_IMMEDIAT;
+    ligne->est_label = false;
+    ligne->nom_label[0] = '\0';
+    ligne->negatif = false;
+    ligne->valeur = 0;
+
     // Cas numéro 1 : une directive, l'opérande doit être un nombre
-    if (est_directive(ligne->instruction)) {
-        if (!est_nombre(ligne->operande)) {
+    ligne->directive = chercher_directive(ligne->instruction);
+    if (ligne->directive != PAS_DIRECTIVE) {
+        if (!est_nombre(ligne->operande, &ligne->valeur)) {
             return SYNT_ERR_DIRECTIVE_NON_NUM;
+        }
+        if (ligne->directive == DIR_CON && ligne->label[0] == '\0') {
+            return SYNT_ERR_CON_SANS_LABEL;
+        }
+        if (ligne->directive == DIR_DAT && ligne->valeur < 1) {
+            return SYNT_ERR_TAILLE_DAT;
         }
         return SYNT_ERR_OK;
     }
@@ -277,13 +304,16 @@ SyntErr analyser_ligne(const Ligne *ligne) {
     }
 
     // on regarde si c'est un nombre, sinon c'est peut-être un label (éventuellement signé en immédiat)
-    if (!est_nombre(ligne->operande + i)) {
+    if (!est_nombre(ligne->operande + i, &ligne->valeur)) {
         if (mode == MODE_IMMEDIAT && ligne->operande[i] == '-') {
+            ligne->negatif = true;
             i++;
         }
         if (!est_label(ligne->operande + i)) {
             return SYNT_ERR_OPERANDE_INVALIDE;
         }
+        ligne->est_label = true;
+        strcpy(ligne->nom_label, ligne->operande + i);
     }
 
     // on vérifie que le mode est permis pour ce mnémonique
@@ -291,9 +321,19 @@ SyntErr analyser_ligne(const Ligne *ligne) {
         return SYNT_ERR_MODE_INTERDIT;
     }
 
-
-
+    ligne->code_op = indice;
+    ligne->mode = mode;
     return SYNT_ERR_OK;
+}
+
+// Renvoie l'indice de la case dont le label est celui cherché, ou -1 si on ne le trouve pas
+int chercher_label(const Ligne tableau[], int nb_cases, const char *label, int index_exclu) {
+    for (int i = 0; i < nb_cases; i++) {
+        if (i != index_exclu && strcmp(tableau[i].label, label) == 0) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 // Affichage des messages d'erreurs comme pour le simulateur
@@ -342,6 +382,26 @@ void afficher_erreur_synt(SyntErr code, int numero) {
             printf("une directive attend un nombre\n");
             break;
 
+        case SYNT_ERR_CON_SANS_LABEL:
+            printf("la directive CON exige un label\n");
+            break;
+
+        case SYNT_ERR_TAILLE_DAT:
+            printf("DAT doit réserver au moins 1 mot\n");
+            break;
+
+        case SYNT_ERR_LABEL_DOUBLE:
+            printf("label déjà défini\n");
+            break;
+
+        case SYNT_ERR_TABLEAU_PLEIN:
+            printf("le programme dépasse les %d cases du tableau (taille de la mémoire)\n", TAILLE_MEMOIRE);
+            break;
+
+        case SYNT_ERR_DEBUT:
+            printf("le programme doit commencer par une instruction\n");
+            break;
+
         default:
             printf("erreur inconnue\n");
             break;
@@ -354,6 +414,15 @@ void afficher_erreur_synt(SyntErr code, int numero) {
 void afficher_ligne(const Ligne *ligne) {
     // %-6s : chaîne alignée à gauche (-) sur 6 caractères (affichage en colonnes)
     printf("ligne %3d : label=%-6s instruction=%-5s operande=%s\n", ligne->numero, ligne->label, ligne->instruction, ligne->operande); // comprendre pas pourquoi j'ai une erreur ici
+}
+
+// Affichage du tableau des instructions, dans l'ordre
+void afficher_instructions(const Ligne instructions[], int nb_cases) {
+    printf("\nTableau des instructions (%d case(s)) :\n", nb_cases);
+    for (int i = 0; i < nb_cases; i++) {
+        printf("[%3d] ", i);
+        afficher_ligne(&instructions[i]);
+    }
 }
 
 int main(int argc, char *argv[]) {
@@ -374,11 +443,11 @@ int main(int argc, char *argv[]) {
 
     char texte[TAILLE_LIGNE];
     int numero = 0;
-    int i = 0;
     int nb_instructions = 0;
+    int nb_cases = 0; // nombre de cases remplies dans le tableau instructions
     int nb_erreurs = 0;
 
-    uint16_t ast[TAILLE_MEMOIRE];
+    Ligne instructions[TAILLE_MEMOIRE]; // les lignes correctes dans l'ordre
 
     // Lecture ligne par ligne jusqu'à la fin du fichier
     while (fgets(texte, TAILLE_LIGNE, fichier) != NULL) {
@@ -386,6 +455,7 @@ int main(int argc, char *argv[]) {
         numero++;
         SyntErr code;
         Ligne ligne;
+        int taille = 1;
 
         // on saute les 3 octets invisibles EF BB BF au début de la 1re ligne --> recommendation
         char *debut = texte;
@@ -418,6 +488,28 @@ int main(int argc, char *argv[]) {
             if (code == SYNT_ERR_OK) {
                 code = analyser_ligne(&ligne);
             }
+
+            // un label ne peut être défini qu'une seule fois
+            if (code == SYNT_ERR_OK && ligne.label[0] != '\0') {
+                if (chercher_label(instructions, nb_cases, ligne.label, -1) != -1) {
+                    code = SYNT_ERR_LABEL_DOUBLE;
+                }
+            }
+
+            // DAT n prend n cases
+            if (code == SYNT_ERR_OK && ligne.directive == DIR_DAT) {
+                taille = ligne.valeur;
+            }
+
+            // on vérifie qu'il reste de la place
+            if (code == SYNT_ERR_OK && nb_cases + taille > TAILLE_MEMOIRE) {
+                code = SYNT_ERR_TABLEAU_PLEIN;
+            }
+
+            // le programme doit commencer par une instruction
+            if (code == SYNT_ERR_OK && nb_cases == 0 && ligne.directive != PAS_DIRECTIVE) {
+                code = SYNT_ERR_DEBUT;
+            }
         }
 
         // Affichage de ce qui a été trouvé
@@ -425,20 +517,22 @@ int main(int argc, char *argv[]) {
             afficher_ligne(&ligne);
             nb_instructions++;
 
+            for (int i = 0; i < taille; i++) {
+                instructions[nb_cases] = ligne;
+                nb_cases++;
+                ligne.label[0] = '\0'; // le label seulement sur la 1re case
+            }
+
         } else if (code != SYNT_ERR_IGNORE) {
             afficher_erreur_synt(code, numero);
             nb_erreurs++;
 
         }
-
-        if (code == SYNT_ERR_OK){
-            ast[i] = &ligne;
-        }
-
-        i++;
     }
 
     fclose(fichier);
+
+    afficher_instructions(instructions, nb_cases);
     printf("\n%d ligne(s) lue(s), %d instruction(s)/directive(s), %d erreur(s)\n",
            numero, nb_instructions, nb_erreurs);
 
