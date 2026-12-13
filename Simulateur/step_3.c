@@ -444,7 +444,7 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
             int valeur;
             printf("Entrée : ");
             if (scanf("%d", &valeur) != 1) {
-                return Error_Not_Implemented;  // ou un code d'erreur dédié
+                return Error_Not_Implemented;
             }
             if (valeur > INT16_MAX || valeur < INT16_MIN) {
                 return Error_Overflow;
