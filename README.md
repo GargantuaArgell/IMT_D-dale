@@ -1,148 +1,142 @@
-# Assembleur M2M
+# Dédale — Simulateur et assembleur du microprocesseur M2M
 
-## Présentation
+FIP INF 150 — SAÉ, IMT Atlantique — projet en binôme
 
-L'assembleur lit un programme M2M écrit en langage d'assemblage (fichier `.m2m`) et produit le fichier binaire exécuté par le simulateur.
+## Le projet
 
-Il travaille en deux passes :
+Le M2M est un microprocesseur pédagogique fictif, avec une mémoire de 512 mots de 16 bits et 18 instructions.
 
-1. la première passe lit le fichier ligne par ligne, vérifie la syntaxe et remplit le tableau des instructions ;
-2. la seconde passe remplace les labels par leur valeur, traduit chaque case du tableau en un mot de 16 bits et écrit le fichier binaire.
+Nous avons réalisé deux programmes :
 
-## Contenu du dossier
-
-- `step_4.c` : analyse lexicale (step 4)
-- `step_5.c` : analyse syntaxique (step 5)
-- `Step_6.c` : tableau des instructions (step 6)
-- `Step_7.c` : assemblage et écriture du binaire (step 7)
-
-## Compilation
+- un **simulateur**, qui exécute un programme M2M en binaire (steps 1 à 3) ;
+- un **assembleur**, qui traduit un programme écrit en langage d'assemblage en binaire (steps 4 à 7).
 
 ```
-gcc -Wall -Wextra -std=c11 -o assembleur Step_7.c
+programme.m2m  ->  assembleur  ->  programme.bin  ->  simulateur
 ```
 
-## Utilisation
+## Contenu du dépôt
 
-```
-./assembleur fichier.m2m fichier.bin
-```
+- `Simulateur/step_1.c` : décodage d'une instruction
+- `Simulateur/step_2.c` : exécution d'une instruction
+- `Simulateur/step_3.c` : exécution d'un programme
+- `Assembleur/step_4.c` : analyse lexicale
+- `Assembleur/step_5.c` : analyse syntaxique
+- `Assembleur/Step_6.c` : tableau des instructions
+- `Assembleur/Step_7.c` : traduction en binaire
 
-Le programme affiche :
+## Le travail step par step
 
-- les lignes reconnues ;
-- le tableau des instructions ;
-- la mémoire produite en hexadécimal ;
-- un résumé avec le nombre de lignes lues, d'instructions et d'erreurs.
+### Step 1 — Décodage d'une instruction
 
-Le fichier binaire n'est créé que s'il n'y a aucune erreur.
+Une instruction de 16 bits contient le code opération (bits 0 à 4), le mode d'adressage (bits 5 et 6) et l'opérande signée (bits 7 à 15).
 
-Code de retour : 0 si tout s'est bien passé, 1 en cas d'erreur.
+- Types énumérés `Opcode`, `AdressageMode` et `ErrorCode`, et structure `Instruction`.
+- Tableau `modes_autorises[18][4]` qui indique les modes permis pour chaque instruction.
+- Extraction des champs avec des masques et des décalages, avec extension de signe de l'opérande.
+- `decoder_instruction` remplit l'instruction et renvoie un code d'erreur.
 
-## Format du fichier assembleur
+Tests : les exemples du sujet (p. 11) donnent les résultats attendus. `0x0280` donne LDA 5, `0xFD80` donne LDA −5, `0x04A2` donne ADA &9, `0x0485` donne une erreur de mode d'adressage et `0x02D8` une erreur de code opération.
 
-Une instruction, une directive ou un commentaire par ligne :
+### Step 2 — Exécution d'une instruction
+
+- Structure `Machine` : la mémoire, IR, ACC, XR, PC, les indicateurs Z et N, et un booléen qui indique si la machine est en marche.
+- La machine est passée par pointeur aux fonctions.
+- `resolve_adressage` calcule la valeur de l'opérande selon le mode, en vérifiant les adresses.
+- `execute_operande` exécute l'instruction et met à jour les indicateurs.
+- `executer_etape` lit l'instruction à l'adresse PC, la décode, incrémente PC puis l'exécute.
+
+Tests : la démonstration de `step_2.c` (programme 5 + 3 du sujet) s'arrête sur une erreur d'adresse à `STA &5`. Ce problème est corrigé à la step 3.
+
+### Step 3 — Exécution d'un programme
+
+- Chargement du fichier binaire en mémoire.
+- `INP` lit une valeur au clavier, `OUT` affiche ACC.
+- `STP` charge son opérande dans ACC et arrête la machine.
+- `executer_programme` exécute les instructions jusqu'à `STP` ou jusqu'à une erreur.
+- Fonctions d'affichage de la machine, de la mémoire et des erreurs.
+
+Tests : le programme `memory.m2m` du sujet s'exécute correctement (`mem[50]` = 10, `mem[55]` = 1, XR = 10) quand les octets du fichier sont dans le bon ordre.
+
+### Step 4 — Analyse lexicale
+
+- Lecture du fichier ligne par ligne avec `fgets`.
+- Structure `Ligne` : numéro de ligne, label, instruction, opérande.
+- `decouper_ligne` découpe une ligne et renvoie un code d'erreur.
+- Les lignes vides et les commentaires sont ignorés.
+
+### Step 5 — Analyse syntaxique
+
+- `analyser_ligne` reconnaît une instruction ou une directive (`DAT`, `VAR`, `CON`).
+- Le mode d'adressage est trouvé avec le premier caractère de l'opérande : `&` direct, `*` indirect, `#` indexé, sinon immédiat.
+- L'opérande doit être un nombre ou un label.
+- Les modes permis pour chaque instruction sont dans un tableau de booléens.
+
+### Step 6 — Tableau des instructions
+
+- Les lignes correctes sont rangées dans un tableau, dans l'ordre du fichier.
+- L'indice dans le tableau sert d'adresse ; un label est retrouvé avec `chercher_label`.
+- `DAT n` occupe n cases ; `CON` ne prend pas de place en mémoire.
+- Un label défini deux fois est signalé.
+
+### Step 7 — Traduction en binaire
+
+- Seconde passe : chaque case du tableau est traduite en un mot de 16 bits.
+- Les labels sont remplacés par leur valeur.
+- Les valeurs sont vérifiées : −256 à 255 en immédiat, 0 à 511 pour une adresse, −32768 à 32767 pour `VAR`.
+- Chaque mot est écrit dans le fichier octet de poids fort en premier.
+
+## Écrire un programme pour l'assembleur
 
 ```
 [label] INSTRUCTION opérande [commentaire]
 ```
 
-Limites :
-
-- une ligne fait au plus 254 caractères ;
-- un label fait de 1 à 4 caractères alphanumériques et commence en première colonne ;
-- une instruction ou une opérande fait au plus 31 caractères ;
-- les mnémoniques et les directives s'écrivent en majuscules ;
-- une ligne qui commence par `*` est un commentaire ;
-- le programme doit commencer par une instruction.
-
-Modes d'adressage :
-
-- `valeur` ou `-valeur` : immédiat
-- `&valeur` : direct
-- `*valeur` : indirect
-- `#valeur` : indexé
-
-La valeur peut être un nombre ou un label.
-
-Bornes des valeurs :
-
-- immédiat : de -256 à 255
-- adresse (direct, indirect, indexé) : de 0 à 511
-- `VAR` : de -32768 à 32767
-
-Directives :
-
-- `[label] DAT n` : réserve n mots
-- `[label] VAR v` : réserve 1 mot qui vaut v
-- `label CON v` : constante, ne prend pas de place en mémoire
+- Une ligne fait au plus 254 caractères.
+- Un label fait de 1 à 4 lettres ou chiffres et commence en première colonne.
+- Une ligne qui commence par `*` est un commentaire.
+- Le programme doit commencer par une instruction.
 
 Exemple :
 
 ```
-* addition.m2m
 main LDA 5 ACC = 5
      ADA 3 ACC = ACC + 3 = 8
      STP 0 stop
 ```
 
-## Messages d'erreur
+Chaque erreur est affichée avec son numéro de ligne, par exemple `ligne 1 : ERREUR : instruction inconnue (ni mnémonique ni directive)`.
 
-Chaque erreur est affichée sous la forme `ligne N : ERREUR : message`.
+## Notre démarche
 
-| Message | Exemple de ligne |
-|---|---|
-| label de plus de 4 caractères | `abcde LDA 1` |
-| caractère interdit dans le label | `ma_b LDA 1` |
-| label sans instruction | `main` |
-| instruction sans opérande | `main LDA` |
-| instruction ou opérande de plus de 31 caractères | opérande de 40 caractères |
-| ligne de plus de 254 caractères | ligne de 300 caractères |
-| instruction inconnue | `main FOO 3` |
-| opérande qui n'est ni un nombre ni un label | `main LDA 12abc` |
-| mode d'adressage interdit pour cette instruction | `main STA 5` |
-| une directive attend un nombre | `VAR x` |
-| la directive CON exige un label | `CON 4` |
-| DAT doit réserver au moins 1 mot | `DAT 0` |
-| label déjà défini | le même label sur deux lignes |
-| le programme dépasse les 512 cases du tableau | `DAT 600` |
-| le programme doit commencer par une instruction | `V VAR 3` en première ligne |
-| label jamais défini | `main LDA zz` sans label `zz` |
-| valeur hors bornes | `main LDA 300` |
+### Organisation
 
-## Tests
+Comme nous avions pris du retard, nous avons dû travailler en dehors des cours pour rattraper.
 
-L'assembleur a été testé sur :
+C'était compliqué de suivre ce que l'autre faisait, car nous ne travaillions pas sur le projet en même temps. Nous avons donc décidé que pendant que l'un faisait une step, l'autre faisait la suivante. Cela nous obligeait à nous concerter sur la façon dont chacun imaginait le code, pour que les deux parties puissent s'assembler.
 
-- les exemples du sujet (`addition.m2m`, `memory.m2m`, `branch.m2m`), en vérifiant le binaire produit ;
-- chaque message d'erreur du tableau ci-dessus ;
-- des cas limites : tabulations, fins de ligne Windows, ligne sans retour final, programme de 512 mots.
-
-## Choix de réalisation
-
-- `DAT n` occupe n cases dans le tableau des instructions. Seule la première case porte le label.
-- `CON` reste dans le tableau mais ne prend pas de place en mémoire. L'adresse d'un label est donc calculée sans compter les `CON` placés avant lui.
-- Les mots réservés par `DAT` valent 0.
-- Chaque mot est écrit dans le fichier binaire octet de poids fort en premier, comme dans les exemples du sujet. Le simulateur doit lire les octets dans le même ordre.
-
-## Difficultés rencontrées
+### Difficultés
 
 Nous avons eu du mal à comprendre le sujet et à prendre des décisions sur la structure de code à mettre en place.
 
-Nous étions partis sur de grandes fonctions avec beaucoup de paramètres en entrée, puis nous avons tout changé pour utiliser des structures.
+Nos plus grosses difficultés ont été d'organiser le code et de choisir les structures de données. Nous étions partis sur de grandes fonctions avec beaucoup de paramètres en entrée, puis nous avons tout changé pour utiliser des structures.
 
-Nous avons décidé de passer par des tableaux pour vérifier la compatibilité des opérandes avec le mode d'adressage, car c'est plus visuel, même s'il existe des versions plus optimisées.
+### Nos choix
 
-Nous avons aussi choisi de simplifier certaines parties, par exemple la mémoire avec les instructions dans l'assemblage : nous passons par l'indice du tableau pour avoir l'adresse, au lieu d'ajouter des structures de données supplémentaires.
+- Nous vérifions la compatibilité entre une instruction et son mode d'adressage avec un tableau de booléens, car c'est plus visuel, même s'il existe des versions plus optimisées.
+- Dans l'assembleur, nous rangeons les lignes du programme dans un simple tableau et nous utilisons l'indice du tableau comme adresse, au lieu d'ajouter des structures de données supplémentaires.
 
-Nos plus grosses difficultés ont été d'organiser le code et de choisir les structures de données.
+(à compléter : vos choix pour le simulateur)
 
-## Limites connues
+### Ce qui reste à faire
 
-- Un label composé uniquement de chiffres (par exemple `1234`) est lu comme un nombre : il ne peut pas être utilisé comme opérande.
-- En mode immédiat, l'opérande est limitée à 255 : un branchement comme `BRI fin` ne peut pas viser une adresse au-delà de 255.
-- Un nombre trop grand pour un `int` est tronqué, puis signalé comme « valeur hors bornes ».
+Il nous reste à rendre notre code plus propre, plus solide et plus fonctionnel. Par exemple :
 
-## Auteurs
+- accorder l'assembleur et le simulateur sur l'ordre des octets dans le fichier binaire ;
+- ouvrir le fichier binaire en mode `"rb"` dans le simulateur et lui passer son nom sur la ligne de commande ;
+- retirer la limite de 100 instructions exécutées par le simulateur.
 
-(à compléter)
+## Remarques sur le sujet
+
+- §A.3 : l'intervalle des entiers 16 bits est écrit « −32728 … +32727 » ; la valeur correcte est −32768 … +32767.
+- p. 11 : incohérence entre les colonnes hexadécimale et binaire pour `0x0485` et `0x02D8`.
