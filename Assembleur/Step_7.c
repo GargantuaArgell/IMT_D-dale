@@ -37,18 +37,18 @@ typedef enum {
     SYNT_ERR_DEBUT = 18 // le programme ne commence pas par une instruction
 } SyntErr;
 
-// Modes d'adressage (même codage que les bits 5 et 6 de l'instruction)
+// Modes d'adressage
 typedef enum {
-    MODE_IMMEDIAT = 0, // [-]symbole
-    MODE_DIRECT = 1, // &symbole
-    MODE_INDIRECT = 2, // *symbole
-    MODE_INDEXE = 3 // #symbole
+    MODE_IMMEDIAT = 0, 
+    MODE_DIRECT = 1, 
+    MODE_INDIRECT = 2,
+    MODE_INDEXE = 3
 } Mode;
 
 #define NB_MNEMONIQUES 18
 #define NB_DIRECTIVES 3
 
-// Mnémoniques : l'indice est le code opération (LDA = 0 ... STP = 17)
+// Mnémoniques : l'indice est le code opération
 const char *mnemoniques[NB_MNEMONIQUES] = {
     "LDA", "STA", "ADA", "SBA", "LDX", "STX", "ADX", "SBX", "CPA", "CPX",
     "BRI", "BZT", "BZF", "BNT", "BNF", "INP", "OUT", "STP"
@@ -56,24 +56,24 @@ const char *mnemoniques[NB_MNEMONIQUES] = {
 
 // Modes permis pour chaque mnémonique : immédiat, direct, indirect, indexé
 bool modes_permis[NB_MNEMONIQUES][4] = {
-    {true,  true,  true,  true},  // LDA
-    {false, true,  true,  true},  // STA
-    {true,  true,  true,  true},  // ADA
-    {true,  true,  true,  true},  // SBA
-    {true,  true,  true,  true},  // LDX
-    {false, true,  true,  true},  // STX
-    {true,  true,  true,  true},  // ADX
-    {true,  true,  true,  true},  // SBX
-    {true,  true,  true,  true},  // CPA
-    {true,  true,  true,  true},  // CPX
-    {true,  true,  true,  true},  // BRI
-    {true,  true,  true,  true},  // BZT
-    {true,  true,  true,  true},  // BZF
-    {true,  true,  true,  true},  // BNT
-    {true,  true,  true,  true},  // BNF
-    {true,  false, false, false}, // INP
-    {true,  false, false, false}, // OUT
-    {true,  false, false, false}  // STP
+    {true,  true,  true,  true},
+    {false, true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {false, true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  false, false, false},
+    {true,  false, false, false},
+    {true,  false, false, false}
 };
 
 // Directives : l'indice correspond à l'enum Directive
@@ -88,24 +88,24 @@ typedef enum {
 
 typedef struct {
     int numero; // numéro de la ligne dans le fichier
-    char label[TAILLE_LABEL + 1]; // +1 pour le '\0' final
+    char label[TAILLE_LABEL + 1];
     char instruction[TAILLE_MOT];
     char operande[TAILLE_MOT];
-    int code_op; // code opération du mnémonique, -1 si directive
+    int code_op;
     Directive directive;
     Mode mode;
     bool est_label;
-    char nom_label[TAILLE_LABEL + 1]; // le label de l'opérande sans & * # -
+    char nom_label[TAILLE_LABEL + 1];
     bool negatif;
     int valeur; // valeur de l'opérande si c'est un nombre
 } Ligne;
 
-// Vrai si c est une fin de ligne \0, \n ou \r
+// Vrai si c est une fin de ligne
 bool fin_de_ligne(char c) {
     return c == '\0' || c == '\n' || c == '\r';
 }
 
-// Avance i tant qu'on est sur des blancs (espace ou tabulation, testés par isblank) ;
+// Avance i tant qu'on est sur des blancs
 // renvoie l'indice de la ligne du premier non-blanc
 int sauter_blancs(const char *texte, int i) {
     while (isblank((unsigned char)texte[i])) {
@@ -116,7 +116,6 @@ int sauter_blancs(const char *texte, int i) {
 
 // Copie dans dest le mot qui commence à l'indice i (jusqu'au prochain blanc ou à la fin de ligne).
 // Renvoie l'indice juste après le mot.
-// Si le mot ne tient pas dans dest (taille_max, '\0' compris), *trop_long passe à true.
 int lire_mot(const char *texte, int i, char *dest, int taille_max, bool *trop_long) {
     int longueur = 0;
 
@@ -205,6 +204,7 @@ SyntErr decouper_ligne(const char *texte, int numero, Ligne *ligne) {
 
     //on lit l'opérande
     i = lire_mot(texte, i, ligne->operande, TAILLE_MOT, &trop_long);
+    
     if (trop_long) {
         return SYNT_ERR_MOT_LONG;
     }
@@ -228,11 +228,12 @@ Directive chercher_directive(const char *mot) {
             return i;
         }
     }
+    
     return PAS_DIRECTIVE;
 }
 
 // Vrai si tout le mot est un nombre, la valeur est mise dans valeur
-// si fin ne pointe pas sur le '\0' il reste des caractères en trop, ex : 12abc
+// si fin ne pointe pas sur le '\0' il reste des caractères en trop
 bool est_nombre(const char *mot, int *valeur) {
     char *fin;
 
@@ -249,6 +250,7 @@ bool est_label(const char *mot) {
 
     while (mot[longueur] != '\0') {
 
+        
         if (!isalnum((unsigned char) mot[longueur])) {
             return false;
         }
@@ -262,7 +264,7 @@ bool est_label(const char *mot) {
 }
 
 // Analyse syntaxique d'une ligne déjà découpée
-// on remplit les champs code_op, directive, mode, valeur... de la ligne
+// on remplit les champs code_op, directive, mode, valeur de la ligne
 SyntErr analyser_ligne(Ligne *ligne) {
     int i = 0;
     Mode mode;
@@ -273,11 +275,13 @@ SyntErr analyser_ligne(Ligne *ligne) {
     ligne->est_label = false;
     ligne->nom_label[0] = '\0';
     ligne->negatif = false;
+    
     ligne->valeur = 0;
 
     // Cas numéro 1 : une directive, l'opérande doit être un nombre
     ligne->directive = chercher_directive(ligne->instruction);
     if (ligne->directive != PAS_DIRECTIVE) {
+        
         if (!est_nombre(ligne->operande, &ligne->valeur)) {
             return SYNT_ERR_DIRECTIVE_NON_NUM;
         }
@@ -287,6 +291,7 @@ SyntErr analyser_ligne(Ligne *ligne) {
         if (ligne->directive == DIR_DAT && ligne->valeur < 1) {
             return SYNT_ERR_TAILLE_DAT;
         }
+        
         return SYNT_ERR_OK;
     }
 
@@ -299,23 +304,27 @@ SyntErr analyser_ligne(Ligne *ligne) {
     // on trouve le mode d'adressage avec le premier caractère de l'opérande
     if (ligne->operande[0] == '&') {
         mode = MODE_DIRECT;
-        i = 1; // on saute le &
+        i = 1;
+        
     } else if (ligne->operande[0] == '*') {
         mode = MODE_INDIRECT;
-        i = 1; // on saute le *
+        i = 1;
     } else if (ligne->operande[0] == '#') {
         mode = MODE_INDEXE;
-        i = 1; // on saute le #
+        i = 1;
+
     } else {
         mode = MODE_IMMEDIAT;
     }
 
     // on regarde si c'est un nombre, sinon c'est peut-être un label (éventuellement signé en immédiat)
     if (!est_nombre(ligne->operande + i, &ligne->valeur)) {
+        
         if (mode == MODE_IMMEDIAT && ligne->operande[i] == '-') {
             ligne->negatif = true;
             i++;
         }
+        
         if (!est_label(ligne->operande + i)) {
             return SYNT_ERR_OPERANDE_INVALIDE;
         }
@@ -427,13 +436,13 @@ void afficher_erreur_synt(SyntErr code, int numero) {
 
 // Affichage d'une ligne comme pour le simulateur
 void afficher_ligne(const Ligne *ligne) {
-    // %-6s : chaîne alignée à gauche (-) sur 6 caractères (affichage en colonnes)
     printf("ligne %3d : label=%-6s instruction=%-5s operande=%s\n", ligne->numero, ligne->label, ligne->instruction, ligne->operande); // comprendre pas pourquoi j'ai une erreur ici
 }
 
 // Affichage du tableau des instructions, dans l'ordre
 void afficher_instructions(const Ligne instructions[], int nb_cases) {
     printf("\nTableau des instructions (%d case(s)) :\n", nb_cases);
+    
     for (int i = 0; i < nb_cases; i++) {
         printf("[%3d] ", i);
         afficher_ligne(&instructions[i]);
@@ -488,7 +497,6 @@ SyntErr valeur_label(const Ligne instructions[], int nb_cases, const char *label
 }
 
 // Traduit la case indice du tableau en mot de 16 bits
-// renvoie SYNT_ERR_IGNORE pour un CON car il n'y a rien à écrire
 SyntErr traduire_case(const Ligne instructions[], int nb_cases, int indice, uint16_t *mot) {
     
     const Ligne *ligne = &instructions[indice];
@@ -501,15 +509,17 @@ SyntErr traduire_case(const Ligne instructions[], int nb_cases, int indice, uint
     }
 
     if (ligne->directive == DIR_DAT) {
-        *mot = 0; // pas de valeur pour DAT, on met 0
+        *mot = 0;
         return SYNT_ERR_OK;
     }
 
     if (ligne->directive == DIR_VAR) {
+        
         if (operande < MIN_MOT || operande > MAX_MOT) {
             return SYNT_ERR_HORS_BORNES;
         }
         *mot = (uint16_t) operande;
+        
         return SYNT_ERR_OK;
     }
 
@@ -562,6 +572,7 @@ int assembler(const Ligne instructions[], int nb_cases, uint16_t memoire[], int 
     }
 
     *nb_mots = nb;
+    
     return nb_erreurs;
 }
 
@@ -593,6 +604,7 @@ bool ecrire_binaire(const char *nom_fichier, const uint16_t memoire[], int nb_mo
 
 // Affichage de la mémoire en hexadécimal
 void afficher_memoire(const uint16_t memoire[], int nb_mots) {
+   
     printf("\nMémoire (%d mot(s)) :\n", nb_mots);
     
     for (int i = 0; i < nb_mots; i++) {
@@ -617,6 +629,7 @@ int main(int argc, char *argv[]) {
     }
 
     char texte[TAILLE_LIGNE];
+    
     int numero = 0;
     int nb_instructions = 0;
     int nb_cases = 0; // nombre de cases remplies dans le tableau instructions
@@ -632,13 +645,11 @@ int main(int argc, char *argv[]) {
         Ligne ligne;
         int taille = 1;
 
-        // on saute les 3 octets invisibles EF BB BF au début de la 1re ligne --> recommendation
         char *debut = texte;
         if (numero == 1 && (unsigned char)texte[0] == 0xEF && (unsigned char)texte[1] == 0xBB && (unsigned char)texte[2] == 0xBF) {
             debut = texte + 3;
         }
 
-        // Pas de '\n' dans le buffer : soit la ligne est trop longue soit c'est la dernière ligne du fichier (qui peut ne pas en avoir).
         bool trop_longue = false;
         if (strchr(texte, '\n') == NULL) {
 
@@ -657,21 +668,22 @@ int main(int argc, char *argv[]) {
         if (trop_longue) {
             code = SYNT_ERR_LIGNE_LONGUE;
         } else {
+            
             code = decouper_ligne(debut, numero, &ligne);
 
-            // si le découpage est bon, on passe à l'analyse syntaxique
+            // si le découpage est bon, on passe à l'analyse
             if (code == SYNT_ERR_OK) {
                 code = analyser_ligne(&ligne);
             }
 
             // un label ne peut être défini qu'une seule fois
             if (code == SYNT_ERR_OK && ligne.label[0] != '\0') {
+                
                 if (chercher_label(instructions, nb_cases, ligne.label, -1) != -1) {
                     code = SYNT_ERR_LABEL_DOUBLE;
                 }
             }
 
-            // DAT n prend n cases
             if (code == SYNT_ERR_OK && ligne.directive == DIR_DAT) {
                 taille = ligne.valeur;
             }
@@ -693,6 +705,7 @@ int main(int argc, char *argv[]) {
             nb_instructions++;
 
             for (int i = 0; i < taille; i++) {
+                
                 instructions[nb_cases] = ligne;
                 nb_cases++;
                 ligne.label[0] = '\0'; // le label seulement sur la 1re case
@@ -709,7 +722,7 @@ int main(int argc, char *argv[]) {
 
     afficher_instructions(instructions, nb_cases);
 
-    // 2e passe : on traduit en binaire s'il n'y a pas d'erreur
+    // 2e passe on traduit en binaire s'il n'y a pas d'erreur
     uint16_t memoire[TAILLE_MEMOIRE];
     int nb_mots = 0;
 
@@ -724,7 +737,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    printf("\n%d ligne(s) lue(s), %d instruction(s)/directive(s), %d erreur(s)\n",
+    printf("\n%d ligne(s) lue(s), %d instruction/directive(s), %d erreur\n",
            numero, nb_instructions, nb_erreurs);
 
     if (nb_erreurs == 0) {
