@@ -372,7 +372,6 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
             maj_indicateurs_comparaison(machine, machine->X, instr->operande);
             break;
 
-        // Branchements : PC <- Oval (interprétation stricte du §A.4, voir le readme)
         case BRI:
             // Branchement inconditionnel
             code = resolve_adressage(instr, machine);
