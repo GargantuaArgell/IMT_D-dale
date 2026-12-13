@@ -510,6 +510,7 @@ ErrorCode executer_etape(Machine *machine) {
 
     // Résolution de l'opérande, exécution, mise à jour des registres
     return execute_operande(&instr, machine);
+    
 }
 
 // Affiche l'état de la mémoire machine
