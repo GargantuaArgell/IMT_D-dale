@@ -443,20 +443,25 @@ void afficher_instructions(const Ligne instructions[], int nb_cases) {
 // Fabrique l'instruction sur 16 bits
 // bits 0 à 4 : code opération, bits 5 et 6 : mode, bits 7 à 15 : opérande
 uint16_t fabriquer_instruction(int code_op, Mode mode, int operande) {
+    
     uint16_t mot = 0;
 
     mot = mot | (code_op & 0x1F);
     mot = mot | ((mode & 0x3) << 5);
     mot = mot | ((operande & 0x1FF) << 7);
+
     return mot;
+
 }
 
 // Renvoie l'adresse en mémoire de la case indice
 // on ne compte pas les CON car ils ne prennent pas de place
 int adresse_case(const Ligne instructions[], int indice) {
+
     int adresse = 0;
 
     for (int i = 0; i < indice; i++) {
+
         if (instructions[i].directive != DIR_CON) {
             adresse++;
         }
@@ -466,6 +471,7 @@ int adresse_case(const Ligne instructions[], int indice) {
 
 // Valeur d'un label : la valeur du CON, sinon l'adresse de sa case
 SyntErr valeur_label(const Ligne instructions[], int nb_cases, const char *label, int *valeur) {
+    
     int indice = chercher_label(instructions, nb_cases, label, -1);
 
     if (indice == -1) {
@@ -473,6 +479,7 @@ SyntErr valeur_label(const Ligne instructions[], int nb_cases, const char *label
     }
 
     if (instructions[indice].directive == DIR_CON) {
+
         *valeur = instructions[indice].valeur;
     } else {
         *valeur = adresse_case(instructions, indice);
@@ -483,17 +490,21 @@ SyntErr valeur_label(const Ligne instructions[], int nb_cases, const char *label
 // Traduit la case indice du tableau en mot de 16 bits
 // renvoie SYNT_ERR_IGNORE pour un CON car il n'y a rien à écrire
 SyntErr traduire_case(const Ligne instructions[], int nb_cases, int indice, uint16_t *mot) {
+    
     const Ligne *ligne = &instructions[indice];
     int operande = ligne->valeur;
 
-    // Cas numéro 1 : les directives
+    // Cas directives
     if (ligne->directive == DIR_CON) {
+
         return SYNT_ERR_IGNORE;
     }
+
     if (ligne->directive == DIR_DAT) {
         *mot = 0; // pas de valeur pour DAT, on met 0
         return SYNT_ERR_OK;
     }
+
     if (ligne->directive == DIR_VAR) {
         if (operande < MIN_MOT || operande > MAX_MOT) {
             return SYNT_ERR_HORS_BORNES;
@@ -502,7 +513,7 @@ SyntErr traduire_case(const Ligne instructions[], int nb_cases, int indice, uint
         return SYNT_ERR_OK;
     }
 
-    // Cas numéro 2 : un mnémonique
+    // Cas mnémonique
     if (ligne->est_label) {
         SyntErr code = valeur_label(instructions, nb_cases, ligne->nom_label, &operande);
         if (code != SYNT_ERR_OK) {
@@ -526,37 +537,45 @@ SyntErr traduire_case(const Ligne instructions[], int nb_cases, int indice, uint
 
     *mot = fabriquer_instruction(ligne->code_op, ligne->mode, operande);
     return SYNT_ERR_OK;
+
 }
 
 // Traduit tout le tableau dans memoire, renvoie le nombre d'erreurs
 int assembler(const Ligne instructions[], int nb_cases, uint16_t memoire[], int *nb_mots) {
+    
     int nb_erreurs = 0;
     int nb = 0;
 
     for (int i = 0; i < nb_cases; i++) {
+
         uint16_t mot;
         SyntErr code = traduire_case(instructions, nb_cases, i, &mot);
 
         if (code == SYNT_ERR_OK) {
             memoire[nb] = mot;
             nb++;
+
         } else if (code != SYNT_ERR_IGNORE) {
             afficher_erreur_synt(code, instructions[i].numero);
             nb_erreurs++;
         }
     }
+
     *nb_mots = nb;
     return nb_erreurs;
 }
 
 // Écrit un mot de 16 bits, poids fort en premier
 void ecrire_mot(FILE *fichier, uint16_t mot) {
+
     fputc(mot >> 8, fichier);
     fputc(mot & 0xFF, fichier);
+
 }
 
 // Écrit toute la mémoire dans le fichier binaire, renvoie false si le fichier ne s'ouvre pas
 bool ecrire_binaire(const char *nom_fichier, const uint16_t memoire[], int nb_mots) {
+    
     FILE *sortie = fopen(nom_fichier, "wb");
 
     if (sortie == NULL) {
@@ -567,6 +586,7 @@ bool ecrire_binaire(const char *nom_fichier, const uint16_t memoire[], int nb_mo
     for (int i = 0; i < nb_mots; i++) {
         ecrire_mot(sortie, memoire[i]);
     }
+
     fclose(sortie);
     return true;
 }
@@ -574,6 +594,7 @@ bool ecrire_binaire(const char *nom_fichier, const uint16_t memoire[], int nb_mo
 // Affichage de la mémoire en hexadécimal
 void afficher_memoire(const uint16_t memoire[], int nb_mots) {
     printf("\nMémoire (%d mot(s)) :\n", nb_mots);
+    
     for (int i = 0; i < nb_mots; i++) {
         printf("adresse %3d : 0x%04X\n", i, memoire[i]);
     }
