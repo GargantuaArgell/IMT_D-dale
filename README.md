@@ -124,8 +124,6 @@ Nos plus grosses difficultés ont été d'organiser le code et de choisir les st
 - Nous vérifions la compatibilité entre une instruction et son mode d'adressage avec un tableau de booléens, car c'est plus visuel, même s'il existe des versions plus optimisées.
 - Dans l'assembleur, nous rangeons les lignes du programme dans un simple tableau et nous utilisons l'indice du tableau comme adresse, au lieu d'ajouter des structures de données supplémentaires.
 
-(à compléter : vos choix pour le simulateur)
-
 ### Ce qui reste à faire
 
 Il nous reste à rendre notre code plus propre, plus solide et plus fonctionnel. Par exemple :
