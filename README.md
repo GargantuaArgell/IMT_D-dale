@@ -1,6 +1,4 @@
-# Dédale — Simulateur et assembleur du microprocesseur M2M
-
-FIP INF 150 — SAÉ, IMT Atlantique — projet en binôme
+# Simulateur et assembleur du microprocesseur M2M
 
 ## Le projet
 
