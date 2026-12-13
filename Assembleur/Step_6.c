@@ -5,43 +5,43 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define TAILLE_MEMOIRE 512 // nombre de mots de la mémoire M2M
-#define TAILLE_LIGNE 256 // taille du buffer à passer à fgets
-#define TAILLE_LABEL 4 // 1 à 4 caractères alphanumériques
-#define TAILLE_MOT 32 // longueur maximale d'une instruction ou d'une opérande ('\0' compris)
+#define TAILLE_MEMOIRE 512 
+#define TAILLE_LIGNE 256
+#define TAILLE_LABEL 4
+#define TAILLE_MOT 32
 
 typedef enum {
-    SYNT_ERR_OK = 0, // ligne découpée correctement sans erreur
-    SYNT_ERR_IGNORE = 1, // ligne vide ou commentaire
-    SYNT_ERR_LABEL_LONG = 2, // label trop long
-    SYNT_ERR_LABEL_CAR = 3, // caractère non alphanumérique dans le label
-    SYNT_ERR_PAS_INSTRUCTION = 4, // manque d'instruction après le label
-    SYNT_ERR_PAS_OPERANDE = 5, // manque d'opérande
-    SYNT_ERR_MOT_LONG = 6, // instruction ou opérande trop longue
-    SYNT_ERR_LIGNE_LONGUE = 7, // ligne plus longue que le buffer
-    SYNT_ERR_INSTR_INCONNUE = 8, // ni un mnémonique ni une directive
-    SYNT_ERR_OPERANDE_INVALIDE = 9, // opérande qui n'est ni un nombre ni un label
-    SYNT_ERR_MODE_INTERDIT = 10, // mode d'adressage pas permis pour ce mnémonique
-    SYNT_ERR_DIRECTIVE_NON_NUM = 11, // directive dont l'opérande n'est pas un nombre
-    SYNT_ERR_CON_SANS_LABEL = 12, // la directive CON doit avoir un label
-    SYNT_ERR_TAILLE_DAT = 13, // DAT doit réserver au moins 1 mot
-    SYNT_ERR_LABEL_DOUBLE = 14, // label déjà défini plus haut
-    SYNT_ERR_TABLEAU_PLEIN = 15, // plus assez de place dans le tableau des instructions
-    SYNT_ERR_DEBUT = 16 // le programme ne commence pas par une instruction
+    SYNT_ERR_OK = 0,
+    SYNT_ERR_IGNORE = 1,
+    SYNT_ERR_LABEL_LONG = 2,
+    SYNT_ERR_LABEL_CAR = 3,
+    SYNT_ERR_PAS_INSTRUCTION = 4,
+    SYNT_ERR_PAS_OPERANDE = 5,
+    SYNT_ERR_MOT_LONG = 6,
+    SYNT_ERR_LIGNE_LONGUE = 7,
+    SYNT_ERR_INSTR_INCONNUE = 8,
+    SYNT_ERR_OPERANDE_INVALIDE = 9,
+    SYNT_ERR_MODE_INTERDIT = 10,
+    SYNT_ERR_DIRECTIVE_NON_NUM = 11,
+    SYNT_ERR_CON_SANS_LABEL = 12,
+    SYNT_ERR_TAILLE_DAT = 13,
+    SYNT_ERR_LABEL_DOUBLE = 14,
+    SYNT_ERR_TABLEAU_PLEIN = 15,
+    SYNT_ERR_DEBUT = 16
 } SyntErr;
 
-// Modes d'adressage (même codage que les bits 5 et 6 de l'instruction)
+// Modes d'adressage
 typedef enum {
-    MODE_IMMEDIAT = 0, // [-]symbole
-    MODE_DIRECT = 1, // &symbole
-    MODE_INDIRECT = 2, // *symbole
-    MODE_INDEXE = 3 // #symbole
+    MODE_IMMEDIAT = 0,
+    MODE_DIRECT = 1,
+    MODE_INDIRECT = 2,
+    MODE_INDEXE = 3
 } Mode;
 
 #define NB_MNEMONIQUES 18
 #define NB_DIRECTIVES 3
 
-// Mnémoniques : l'indice est le code opération (LDA = 0 ... STP = 17)
+// Mnémoniques : l'indice est le code opération
 const char *mnemoniques[NB_MNEMONIQUES] = {
     "LDA", "STA", "ADA", "SBA", "LDX", "STX", "ADX", "SBX", "CPA", "CPX",
     "BRI", "BZT", "BZF", "BNT", "BNF", "INP", "OUT", "STP"
@@ -49,39 +49,39 @@ const char *mnemoniques[NB_MNEMONIQUES] = {
 
 // Modes permis pour chaque mnémonique : immédiat, direct, indirect, indexé
 bool modes_permis[NB_MNEMONIQUES][4] = {
-    {true,  true,  true,  true},  // LDA
-    {false, true,  true,  true},  // STA
-    {true,  true,  true,  true},  // ADA
-    {true,  true,  true,  true},  // SBA
-    {true,  true,  true,  true},  // LDX
-    {false, true,  true,  true},  // STX
-    {true,  true,  true,  true},  // ADX
-    {true,  true,  true,  true},  // SBX
-    {true,  true,  true,  true},  // CPA
-    {true,  true,  true,  true},  // CPX
-    {true,  true,  true,  true},  // BRI
-    {true,  true,  true,  true},  // BZT
-    {true,  true,  true,  true},  // BZF
-    {true,  true,  true,  true},  // BNT
-    {true,  true,  true,  true},  // BNF
-    {true,  false, false, false}, // INP
-    {true,  false, false, false}, // OUT
-    {true,  false, false, false}  // STP
+    {true,  true,  true,  true},
+    {false, true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {false, true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  true,  true,  true},
+    {true,  false, false, false},
+    {true,  false, false, false},
+    {true,  false, false, false}
 };
 
 // Directives : l'indice correspond à l'enum Directive
 const char *directives[NB_DIRECTIVES] = {"DAT", "VAR", "CON"};
 
 typedef enum {
-    DIR_DAT = 0, // réserve n mots
-    DIR_VAR = 1, // réserve 1 mot avec une valeur
-    DIR_CON = 2, // constante, pas de place en mémoire
-    PAS_DIRECTIVE = 3 // c'est un mnémonique
+    DIR_DAT = 0, 
+    DIR_VAR = 1, 
+    DIR_CON = 2, 
+    PAS_DIRECTIVE = 3 
 } Directive;
 
 typedef struct {
     int numero; // numéro de la ligne dans le fichier
-    char label[TAILLE_LABEL + 1]; // +1 pour le '\0' final
+    char label[TAILLE_LABEL + 1]; 
     char instruction[TAILLE_MOT];
     char operande[TAILLE_MOT];
     int code_op; // code opération du mnémonique, -1 si directive
@@ -93,7 +93,7 @@ typedef struct {
     int valeur; // valeur de l'opérande si c'est un nombre
 } Ligne;
 
-// Vrai si c est une fin de ligne \0, \n ou \r
+// Vrai si c est une fin de ligne
 bool fin_de_ligne(char c) {
     return c == '\0' || c == '\n' || c == '\r';
 }
@@ -107,9 +107,8 @@ int sauter_blancs(const char *texte, int i) {
     return i;
 }
 
-// Copie dans dest le mot qui commence à l'indice i (jusqu'au prochain blanc ou à la fin de ligne).
+// Copie dans dest le mot qui commence à l'indice i
 // Renvoie l'indice juste après le mot.
-// Si le mot ne tient pas dans dest (taille_max, '\0' compris), *trop_long passe à true.
 int lire_mot(const char *texte, int i, char *dest, int taille_max, bool *trop_long) {
     int longueur = 0;
 
