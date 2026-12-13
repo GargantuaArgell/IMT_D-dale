@@ -209,7 +209,6 @@ int main(int argc, char *argv[]) {
         SyntErr code;
         Ligne ligne;
 
-        // on saute les 3 octets invisibles EF BB BF au début de la 1re ligne --> recommendation
         char *debut = texte;
         if (numero == 1 && (unsigned char)texte[0] == 0xEF && (unsigned char)texte[1] == 0xBB && (unsigned char)texte[2] == 0xBF) {
             debut = texte + 3;
