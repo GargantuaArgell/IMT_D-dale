@@ -133,8 +133,3 @@ Il nous reste à rendre notre code plus propre, plus solide et plus fonctionnel.
 - accorder l'assembleur et le simulateur sur l'ordre des octets dans le fichier binaire ;
 - ouvrir le fichier binaire en mode `"rb"` dans le simulateur et lui passer son nom sur la ligne de commande ;
 - retirer la limite de 100 instructions exécutées par le simulateur.
-
-## Remarques sur le sujet
-
-- §A.3 : l'intervalle des entiers 16 bits est écrit « −32728 … +32727 » ; la valeur correcte est −32768 … +32767.
-- p. 11 : incohérence entre les colonnes hexadécimale et binaire pour `0x0485` et `0x02D8`.
