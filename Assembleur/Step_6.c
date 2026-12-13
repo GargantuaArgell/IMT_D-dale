@@ -5,29 +5,29 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define TAILLE_MEMOIRE 512 
-#define TAILLE_LIGNE 256
-#define TAILLE_LABEL 4
-#define TAILLE_MOT 32
+#define TAILLE_MEMOIRE 512 // nombre de mots de la mémoire M2M
+#define TAILLE_LIGNE 256 // taille du buffer à passer à fgets
+#define TAILLE_LABEL 4 // 1 à 4 caractères alphanumériques
+#define TAILLE_MOT 32 // longueur maximale d'une instruction ou d'une opérande ('\0' compris)
 
 typedef enum {
-    SYNT_ERR_OK = 0,
-    SYNT_ERR_IGNORE = 1,
-    SYNT_ERR_LABEL_LONG = 2,
-    SYNT_ERR_LABEL_CAR = 3,
-    SYNT_ERR_PAS_INSTRUCTION = 4,
-    SYNT_ERR_PAS_OPERANDE = 5,
-    SYNT_ERR_MOT_LONG = 6,
-    SYNT_ERR_LIGNE_LONGUE = 7,
-    SYNT_ERR_INSTR_INCONNUE = 8,
-    SYNT_ERR_OPERANDE_INVALIDE = 9,
-    SYNT_ERR_MODE_INTERDIT = 10,
-    SYNT_ERR_DIRECTIVE_NON_NUM = 11,
-    SYNT_ERR_CON_SANS_LABEL = 12,
-    SYNT_ERR_TAILLE_DAT = 13,
-    SYNT_ERR_LABEL_DOUBLE = 14,
-    SYNT_ERR_TABLEAU_PLEIN = 15,
-    SYNT_ERR_DEBUT = 16
+    SYNT_ERR_OK = 0, // ligne découpée correctement sans erreur
+    SYNT_ERR_IGNORE = 1, // ligne vide ou commentaire
+    SYNT_ERR_LABEL_LONG = 2, // label trop long
+    SYNT_ERR_LABEL_CAR = 3, // caractère non alphanumérique dans le label
+    SYNT_ERR_PAS_INSTRUCTION = 4, // manque d'instruction après le label
+    SYNT_ERR_PAS_OPERANDE = 5, // manque d'opérande
+    SYNT_ERR_MOT_LONG = 6, // instruction ou opérande trop longue
+    SYNT_ERR_LIGNE_LONGUE = 7, // ligne plus longue que le buffer
+    SYNT_ERR_INSTR_INCONNUE = 8, // ni un mnémonique ni une directive
+    SYNT_ERR_OPERANDE_INVALIDE = 9, // opérande qui n'est ni un nombre ni un label
+    SYNT_ERR_MODE_INTERDIT = 10, // mode d'adressage pas permis pour ce mnémonique
+    SYNT_ERR_DIRECTIVE_NON_NUM = 11, // directive dont l'opérande n'est pas un nombre
+    SYNT_ERR_CON_SANS_LABEL = 12, // la directive CON doit avoir un label
+    SYNT_ERR_TAILLE_DAT = 13, // DAT doit réserver au moins 1 mot
+    SYNT_ERR_LABEL_DOUBLE = 14, // label déjà défini plus haut
+    SYNT_ERR_TABLEAU_PLEIN = 15, // plus assez de place dans le tableau des instructions
+    SYNT_ERR_DEBUT = 16 // le programme ne commence pas par une instruction
 } SyntErr;
 
 // Modes d'adressage
@@ -73,22 +73,22 @@ bool modes_permis[NB_MNEMONIQUES][4] = {
 const char *directives[NB_DIRECTIVES] = {"DAT", "VAR", "CON"};
 
 typedef enum {
-    DIR_DAT = 0, 
-    DIR_VAR = 1, 
-    DIR_CON = 2, 
-    PAS_DIRECTIVE = 3 
+    DIR_DAT = 0, // réserve n mots
+    DIR_VAR = 1, // réserve 1 mot avec une valeur
+    DIR_CON = 2, // constante, pas de place en mémoire
+    PAS_DIRECTIVE = 3 // c'est un mnémonique
 } Directive;
 
 typedef struct {
     int numero; // numéro de la ligne dans le fichier
-    char label[TAILLE_LABEL + 1]; 
+    char label[TAILLE_LABEL + 1];
     char instruction[TAILLE_MOT];
     char operande[TAILLE_MOT];
-    int code_op; // code opération du mnémonique, -1 si directive
+    int code_op;
     Directive directive;
     Mode mode;
     bool est_label;
-    char nom_label[TAILLE_LABEL + 1]; // le label de l'opérande sans & * # -
+    char nom_label[TAILLE_LABEL + 1];
     bool negatif;
     int valeur; // valeur de l'opérande si c'est un nombre
 } Ligne;
@@ -98,7 +98,7 @@ bool fin_de_ligne(char c) {
     return c == '\0' || c == '\n' || c == '\r';
 }
 
-// Avance i tant qu'on est sur des blancs (espace ou tabulation, testés par isblank) ;
+// Avance i tant qu'on est sur des blancs
 // renvoie l'indice de la ligne du premier non-blanc
 int sauter_blancs(const char *texte, int i) {
     while (isblank((unsigned char)texte[i])) {
@@ -107,7 +107,7 @@ int sauter_blancs(const char *texte, int i) {
     return i;
 }
 
-// Copie dans dest le mot qui commence à l'indice i
+// Copie dans dest le mot qui commence à l'indice i (jusqu'au prochain blanc ou à la fin de ligne).
 // Renvoie l'indice juste après le mot.
 int lire_mot(const char *texte, int i, char *dest, int taille_max, bool *trop_long) {
     int longueur = 0;
@@ -224,7 +224,7 @@ Directive chercher_directive(const char *mot) {
 }
 
 // Vrai si tout le mot est un nombre, la valeur est mise dans valeur
-// si fin ne pointe pas sur le '\0' il reste des caractères en trop, ex : 12abc
+// si fin ne pointe pas sur le '\0' il reste des caractères en trop
 bool est_nombre(const char *mot, int *valeur) {
     char *fin;
 
@@ -254,7 +254,7 @@ bool est_label(const char *mot) {
 }
 
 // Analyse syntaxique d'une ligne déjà découpée
-// on remplit les champs code_op, directive, mode, valeur... de la ligne
+// on remplit les champs code_op, directive, mode, valeur de la ligne
 SyntErr analyser_ligne(Ligne *ligne) {
     int i = 0;
     Mode mode;
@@ -291,13 +291,13 @@ SyntErr analyser_ligne(Ligne *ligne) {
     // on trouve le mode d'adressage avec le premier caractère de l'opérande
     if (ligne->operande[0] == '&') {
         mode = MODE_DIRECT;
-        i = 1; // on saute le &
+        i = 1;
     } else if (ligne->operande[0] == '*') {
         mode = MODE_INDIRECT;
-        i = 1; // on saute le *
+        i = 1;
     } else if (ligne->operande[0] == '#') {
         mode = MODE_INDEXE;
-        i = 1; // on saute le #
+        i = 1;
     } else {
         mode = MODE_IMMEDIAT;
     }
@@ -411,7 +411,6 @@ void afficher_erreur_synt(SyntErr code, int numero) {
 
 // Affichage d'une ligne comme pour le simulateur
 void afficher_ligne(const Ligne *ligne) {
-    // %-6s : chaîne alignée à gauche (-) sur 6 caractères (affichage en colonnes)
     printf("ligne %3d : label=%-6s instruction=%-5s operande=%s\n", ligne->numero, ligne->label, ligne->instruction, ligne->operande); // comprendre pas pourquoi j'ai une erreur ici
 }
 
@@ -456,13 +455,11 @@ int main(int argc, char *argv[]) {
         Ligne ligne;
         int taille = 1;
 
-        // on saute les 3 octets invisibles EF BB BF au début de la 1re ligne --> recommendation
         char *debut = texte;
         if (numero == 1 && (unsigned char)texte[0] == 0xEF && (unsigned char)texte[1] == 0xBB && (unsigned char)texte[2] == 0xBF) {
             debut = texte + 3;
         }
 
-        // Pas de '\n' dans le buffer : soit la ligne est trop longue soit c'est la dernière ligne du fichier (qui peut ne pas en avoir).
         bool trop_longue = false;
         if (strchr(texte, '\n') == NULL) {
 
@@ -483,7 +480,7 @@ int main(int argc, char *argv[]) {
         } else {
             code = decouper_ligne(debut, numero, &ligne);
 
-            // si le découpage est bon, on passe à l'analyse syntaxique
+            // si le découpage est bon, on passe à l'analyse
             if (code == SYNT_ERR_OK) {
                 code = analyser_ligne(&ligne);
             }
@@ -495,7 +492,6 @@ int main(int argc, char *argv[]) {
                 }
             }
 
-            // DAT n prend n cases
             if (code == SYNT_ERR_OK && ligne.directive == DIR_DAT) {
                 taille = ligne.valeur;
             }

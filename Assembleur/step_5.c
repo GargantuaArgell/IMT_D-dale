@@ -17,13 +17,13 @@ typedef enum {
     SYNT_ERR_PAS_OPERANDE = 5, // manque d'opérande
     SYNT_ERR_MOT_LONG = 6, // instruction ou opérande trop longue
     SYNT_ERR_LIGNE_LONGUE = 7, // ligne plus longue que le buffer
-    SYNT_ERR_LABEL = 8, // erreur lors d'un problème avec le label
-    SYNT_ERR_MODE = 9, // mode d'adressage interdit pour ce mnémonique
-    SYNT_ERR_INSTR_INCONNUE = 10, // ni mnémonique ni directive
-    SYNT_ERR_OPERANDE_INVALIDE = 11 // opérande qui n'est ni un nombre ni un label valide
+    SYNT_ERR_LABEL = 8, // la directive CON doit avoir un label
+    SYNT_ERR_MODE = 9, // mode d'adressage pas permis pour ce mnémonique
+    SYNT_ERR_INSTR_INCONNUE = 10, // ni un mnémonique ni une directive
+    SYNT_ERR_OPERANDE_INVALIDE = 11 // opérande qui n'est ni un nombre ni un label
 } SyntErr;
 
-// Modes d'adressage (même codage que les bits 5 et 6 de l'instruction)
+// Modes d'adressage
 typedef enum {
     Immediat = 0,
     Direct = 1,
@@ -62,6 +62,7 @@ typedef struct {
 
 const char *directives[] = {"DAT", "VAR", "CON"};
 
+// Mnémoniques : l'indice est le code opération
 Mnemonique mnemonique[] = {
 
     {"LDA", true,  true,  true,  true},
@@ -87,22 +88,22 @@ Mnemonique mnemonique[] = {
 
 typedef struct {
     int numero; // numéro de la ligne dans le fichier
-    char label[TAILLE_LABEL + 1]; // +1 pour le '\0' final
+    char label[TAILLE_LABEL + 1];
     char instruction[TAILLE_MOT];
     char operande[TAILLE_MOT];
     AdressageMode mode; 
-    bool est_label; // valide si c'est un label ou pas
+    bool est_label;
     bool negatif;
     int valeur; // valeur de l'opérande si c'est un nombre
 
 } Ligne;
 
-// Vrai si c est une fin de ligne \0, \n ou \r
+// Vrai si c est une fin de ligne
 bool fin_de_ligne(char c) {
     return c == '\0' || c == '\n' || c == '\r';
 }
 
-// Avance i tant qu'on est sur des blancs (espace ou tabulation, testés par isblank) ;
+// Avance i tant qu'on est sur des blancs
 // renvoie l'indice de la ligne du premier non-blanc
 int sauter_blancs(const char *texte, int i) {
     while (isblank((unsigned char)texte[i])) {
@@ -113,7 +114,6 @@ int sauter_blancs(const char *texte, int i) {
 
 // Copie dans dest le mot qui commence à l'indice i (jusqu'au prochain blanc ou à la fin de ligne).
 // Renvoie l'indice juste après le mot.
-// Si le mot ne tient pas dans dest (taille_max, '\0' compris), *trop_long passe à true.
 int lire_mot(const char *texte, int i, char *dest, int taille_max, bool *trop_long) {
     int longueur = 0;
 
@@ -216,7 +216,7 @@ SyntErr decouper_ligne(const char *texte, int numero, Ligne *ligne) {
 int chercher_mnemonique(const char *mot){
     for (int i = 0; i < NB_MNEMONIQUES; i++){
         if (strcmp(mot, mnemonique[i].nom) == 0){
-            return i; 
+            return i;
         }
     }
     return -1;
@@ -235,8 +235,8 @@ bool est_directive(const char *mot){
     return false;
 }
 
-// Vrai si tout le mot est un nombre
-// si fin ne pointe pas sur le '\0' il reste des caractères en trop, ex : 12abc
+// Vrai si tout le mot est un nombre, la valeur est mise dans valeur
+// si fin ne pointe pas sur le '\0' il reste des caractères en trop
 bool est_nombre(const char *mot, int *valeur){
     char *fin;
 
@@ -275,12 +275,13 @@ bool est_label(const char *mot){
 SyntErr analyser_ligne(Ligne *ligne){
     int i = 0;
 
+    // valeurs par défaut
     ligne->est_label = false;
     ligne->negatif = false;
     ligne->valeur = 0;
     ligne->mode = Immediat;
 
-    //Cas 1 une directive
+    // Cas numéro 1 : une directive, l'opérande doit être un nombre
     if (est_directive(ligne->instruction)){
         if (!est_nombre(ligne->operande, &ligne->valeur)){
             return SYNT_ERR_OPERANDE_INVALIDE;
@@ -292,22 +293,22 @@ SyntErr analyser_ligne(Ligne *ligne){
 
     }
 
-    // Cas numéro 2 mnémonique
+    // Cas numéro 2 : un mnémonique
     int indice = chercher_mnemonique(ligne->instruction);
     if (indice == -1){
         return SYNT_ERR_INSTR_INCONNUE;
     }
 
-    // Mode d'adressage
+    // on trouve le mode d'adressage avec le premier caractère de l'opérande
     if (ligne->operande[0] == '&'){
         ligne->mode = Direct;
-        i = 1; // pour sauter le &
+        i = 1;
     } else if (ligne -> operande[0] == '*'){
         ligne->mode = Indirect;
-        i = 1; // On saute le *
+        i = 1;
     } else if (ligne->operande[0] == '#'){
         ligne->mode = Indexed;
-        i = 1; // On saute 1 pour l'indicateur
+        i = 1;
     } else {
         ligne->mode = Immediat;
     }
@@ -316,7 +317,7 @@ SyntErr analyser_ligne(Ligne *ligne){
         return SYNT_ERR_PAS_OPERANDE;
     }
 
-    // on regarde si c'est un nom ou/et label
+    // on regarde si c'est un nombre, sinon c'est peut-être un label (éventuellement signé en immédiat)
     if (!est_nombre(ligne->operande + i, &ligne->valeur)){
         if (ligne->mode == Immediat && ligne->operande[i] == '-'){  
             ligne->negatif = true;
@@ -401,7 +402,6 @@ void afficher_erreur_synt(SyntErr code, int numero) {
 
 // Affichage d'une ligne comme pour le simulateur
 void afficher_ligne(const Ligne *ligne) {
-    // %-6s : chaîne alignée à gauche (-) sur 6 caractères (affichage en colonnes)
     printf("ligne %3d : label=%-6s instruction=%-5s operande=%s\n", ligne->numero, ligne->label, ligne->instruction, ligne->operande); // comprendre pas pourquoi j'ai une erreur ici
 }
 
@@ -433,13 +433,11 @@ int main(int argc, char *argv[]) {
         SyntErr code;
         Ligne ligne;
 
-        // on saute les 3 octets invisibles EF BB BF au début de la 1re ligne --> recommendation
         char *debut = texte;
         if (numero == 1 && (unsigned char)texte[0] == 0xEF && (unsigned char)texte[1] == 0xBB && (unsigned char)texte[2] == 0xBF) {
             debut = texte + 3;
         }
 
-        // Pas de '\n' dans le buffer : soit la ligne est trop longue soit c'est la dernière ligne du fichier (qui peut ne pas en avoir).
         bool trop_longue = false;
         if (strchr(texte, '\n') == NULL) {
 
@@ -460,7 +458,7 @@ int main(int argc, char *argv[]) {
         } else {
             code = decouper_ligne(debut, numero, &ligne);
 
-            // si le découpage est bon, on passe à l'analyse syntaxique
+            // si le découpage est bon, on passe à l'analyse
             if (code == SYNT_ERR_OK) {
                 code = analyser_ligne(&ligne);
             }
