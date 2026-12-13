@@ -381,7 +381,7 @@ ErrorCode execute_operande(Instruction *instr, Machine *machine) {
             if (instr->operande < 0 || instr->operande >= TAILLE_MEMOIRE) {
                 return Error_Address;
             }
-            machine->PC = (uint16_t)instr->operande;   // sûr : adresse déjà vérifiée
+            machine->PC = (uint16_t)instr->operande;
             break;
 
         case BZT:
